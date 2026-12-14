@@ -1,217 +1,281 @@
-<div align="center">
+# Stroke Risk Explainer
 
-# Stroke Risk Explainer 2.0
+Xếp thứ tự mời khám tầm soát đột quỵ cho doanh nghiệp, kèm lời giải thích cho từng hồ sơ.
 
-**Xếp thứ tự mời khám đột quỵ cho doanh nghiệp: học từ hồ sơ thật, tính cả không khí nơi làm việc, và giải thích được từng người**
+Sau đợt khám sức khỏe định kỳ, doanh nghiệp tải lên danh sách nhân viên. Mỗi người nhận một điểm nguy cơ, một nhóm
+ưu tiên (Cao, Cần lưu ý, Thấp) và lý do. Điểm do mô hình LightGBM tính từ 19 yếu tố; phần giải thích dùng TreeSHAP
+và được đối chiếu với khuyến cáo y khoa. Dự án gồm web nhiều người dùng, công cụ dòng lệnh và trợ lý AI tiếng Việt.
 
-[Bài viết kỹ thuật đầy đủ trên Notion](https://www.notion.so/42dadf769ce0816cb68bf00b5a2d2890) · [Hồ sơ tác giả](https://github.com/giakhanh22102004abcd-cmyk) · Vai trò: **Trưởng nhóm**
+**Đây là công cụ sàng lọc để tham khảo. Không dùng để chẩn đoán và không thay bác sĩ.**
 
-| **810.100** | **0,810** | **80%** | **×1,92** | **342** |
-|:---:|:---:|:---:|:---:|:---:|
-| hồ sơ sức khỏe thật<br>CDC BRFSS + EPA | ROC-AUC trên năm 2025<br>mô hình chưa từng thấy | số ca được đưa vào diện mời khám<br>khi mời 35% danh sách | số ca tìm được ở tuổi lao động<br>so với xếp theo tuổi | bài kiểm thử tự động<br>đều qua |
+## Mục lục
 
-</div>
+- [Bối cảnh](#bối-cảnh)
+- [Cài đặt](#cài-đặt)
+- [Cách dùng](#cách-dùng)
+- [Trạng thái dự án](#trạng-thái-dự-án)
+- [Tóm tắt mô hình](#tóm-tắt-mô-hình)
+- [Dữ liệu](#dữ-liệu)
+- [Huấn luyện lại và thí nghiệm](#huấn-luyện-lại-và-thí-nghiệm)
+- [Trợ lý AI](#trợ-lý-ai)
+- [Nguồn](#nguồn)
+- [Nhật ký phát triển](#nhật-ký-phát-triển)
+- [Tài liệu](#tài-liệu)
+- [Hỗ trợ và người phụ trách](#hỗ-trợ-và-người-phụ-trách)
+- [Đóng góp](#đóng-góp)
+- [Giấy phép](#giấy-phép)
 
-## Một danh sách nhân viên vào, một thứ tự mời khám ra
+## Bối cảnh
 
-Doanh nghiệp tải lên tệp khám sức khỏe định kỳ. Vài giây sau, mỗi người có một điểm nguy cơ, một nhóm ưu tiên và lời giải thích vì sao. Đo trên toàn bộ 162.637 hồ sơ của năm 2025 - năm mô hình không được nhìn thấy trong bất kỳ bước nào:
+Một doanh nghiệp không thể mời mọi nhân viên đi khám chuyên sâu. Cách thường dùng là xếp theo tuổi. Dự án này trả
+lời câu hỏi: với cùng số người được mời, một mô hình học từ hồ sơ sức khỏe có tìm được nhiều người từng đột quỵ hơn
+cách xếp theo tuổi không, và có giải thích được vì sao từng người được mời không.
 
-- Mời **35%** danh sách (nhóm *Cao* và *Cần lưu ý*) là gặp **80%** số người từng đột quỵ.
-- Riêng nhóm *Cao* chỉ chiếm **14%** danh sách nhưng chứa **51%** số ca.
-- Hai ngưỡng chia nhóm được chốt trên dữ liệu 2019-2023 rồi giữ nguyên; sang 2025 độ nhạy vẫn đứng ở 80,1% so với mục tiêu 80%.
+Bản 1.x học từ một tệp Kaggle 5.110 hồ sơ và gần như chỉ xếp theo tuổi. Bản 2.0 dựng lại từ đầu trên khảo sát CDC
+BRFSS (Hoa Kỳ) ghép số đo không khí của EPA, có kiểm định ngoài trên một năm mô hình không được nhìn thấy.
 
-## Từ bản 1.x đến bản 2.0
+## Cài đặt
 
-| | Bản 1.x | Bản 2.0 |
-|---|---|---|
-| Dữ liệu | 5.109 hồ sơ, 249 ca (một tệp Kaggle không rõ nguồn) | **810.100 hồ sơ, 30.125 ca** - khảo sát CDC BRFSS 2019-2025 ghép số đo không khí EPA |
-| Yếu tố đầu vào | 10 | **19**, có 5 yếu tố môi trường của nơi sống và làm việc |
-| Cách kiểm định | tách ngẫu nhiên 20% của cùng một tệp | kiểm định chéo theo **145 vùng đô thị** + kiểm định ngoài trên **cả năm 2025** |
-| Mô hình đem so | 7 mô hình học máy | **12 ứng viên**: boosting, học sâu (MLP, FT-Transformer), ghép mô hình |
-| Giao diện | Streamlit một người dùng | **Web nhiều người dùng**: đợt khám, phân quyền, nhật ký, API |
-| So với chỉ xếp theo tuổi (ROC-AUC) | 0,833 so với 0,835 - **không hơn** | 0,810 so với 0,718 - **hơn 0,092** |
+Cần Python 3.10 trở lên.
 
-> ROC-AUC của hai bản không so trực tiếp được: bản 1.x chấm trên cả trẻ em (tuổi tự nó đã tách gần hết), bản 2.0 chỉ chấm người trưởng thành ở một năm khác hẳn. Thước đo công bằng là dòng cuối của bảng: mô hình hơn cách xếp theo tuổi bao nhiêu.
+Windows:
 
-## Kết quả trên năm 2025
+```
+run setup
+```
 
-| Thước đo | Giá trị | Nghĩa là |
-|---|---|---|
-| ROC-AUC | 0,810 (KTC 95%: 0,805–0,815) | Chọn ngẫu nhiên một người từng đột quỵ và một người chưa, mô hình xếp đúng thứ tự 81% số lần |
-| AUC-PR | 0,165 (KTC 95%: 0,159–0,173) | Gấp 4,2 lần mức ngẫu nhiên (0,039) |
-| Độ nhạy ở ngưỡng sàng lọc | 80,1% | 5.125/6.396 ca nằm trong diện được mời |
-| Tỉ lệ danh sách phải mời | 34,9% | Bỏ qua được 65% danh sách mà chỉ sót 20% số ca |
-| Nhóm Cao | 14,5% danh sách, 50,9% số ca | Cứ 100 người trong nhóm có khoảng 14 người từng đột quỵ |
-| Hiệu chuẩn | quan sát/dự đoán 1,02, độ dốc 1,02 | Điểm số đọc được như một tỉ lệ, không chỉ là thứ hạng |
+macOS, Linux:
 
-| Nhóm | Tỉ lệ danh sách | Tỉ lệ người từng đột quỵ trong nhóm | Chiếm bao nhiêu số ca |
-|---|---|---|---|
-| Cao | 14,5% | 13,8% | 50,9% |
-| Cần lưu ý | 20,5% | 5,6% | 29,3% |
-| Thấp | 65,1% | 1,2% | 19,9% |
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
 
-![Đường tích lũy: mời bao nhiêu phần danh sách thì gặp bao nhiêu phần số ca](reports/figures/13_gains.png)
+Docker (chỉ chạy web):
 
-![Hiệu chuẩn xác suất trên năm kiểm định ngoài](reports/figures/10_calibration.png)
+```
+docker compose up -d --build
+```
 
-## Hơn hẳn cách xếp theo tuổi
+### Phụ thuộc cần cài tay
 
-Điểm yếu lớn nhất của bản 1.x: mô hình không hơn gì việc xếp danh sách theo tuổi. Bản 2.0 đặt chính phép thử đó làm thước đo. Mỗi cách xếp được mời đúng bằng số người mà mô hình đưa vào diện sàng lọc, rồi đếm số ca tìm được trên năm 2025:
+- **macOS:** LightGBM cần thư viện `libomp`. Nếu gặp lỗi `Library not loaded: @rpath/libomp.dylib`, chạy
+  `brew install libomp`.
+- **Trợ lý AI và đọc ảnh bệnh án:** cần khoá Anthropic API của riêng bạn trong tệp `.env` (sao chép từ
+  `.env.example`). Hai tính năng này gọi mạng và tính phí; phần còn lại của ứng dụng chạy được khi không có khoá.
 
-| Nhóm người | Cách xếp | ROC-AUC | Số người được mời | Số ca tìm được |
-|---|---|---|---|---|
-| Tất cả người trưởng thành | Mô hình triển khai | 0,810 | 56.803 | 5.125/6.396 (80,1%) |
-| Tất cả người trưởng thành | Đếm số yếu tố nguy cơ | 0,781 | 56.803 | 4.792/6.396 (74,9%) |
-| Tất cả người trưởng thành | Chỉ xếp theo tuổi | 0,718 | 56.803 | 4.120/6.396 (64,4%) |
-| Tuổi lao động (18-64) | Mô hình triển khai | 0,828 | 15.085 | 1.337/2.186 (61,2%) |
-| Tuổi lao động (18-64) | Đếm số yếu tố nguy cơ | 0,797 | 15.085 | 1.198/2.186 (54,8%) |
-| Tuổi lao động (18-64) | Chỉ xếp theo tuổi | 0,708 | 15.085 | 695/2.186 (31,8%) |
+Kiểm tra sau khi cài:
 
-- **Tất cả người trưởng thành**: cùng mời 56.803 người, mô hình tìm thêm **1.005 ca** (5.125 so với 4.120); ROC-AUC hơn +0,092 (KTC 95%: +0,088 đến +0,098).
-- **Tuổi lao động (18-64)**: cùng mời 15.085 người, mô hình tìm thêm **642 ca** (1.337 so với 695); ROC-AUC hơn +0,120 (KTC 95%: +0,112 đến +0,128).
+```
+python -m stroke_advisor check
+```
 
-Ở tuổi lao động - đúng nhóm một doanh nghiệp quan tâm - tuổi gần như không còn phân biệt được ai, và đó là nơi mô hình tạo ra khác biệt lớn nhất.
+## Cách dùng
 
-## 12 ứng viên, một luật chọn công bố trước
+Mở web ở http://127.0.0.1:8000:
 
-Mọi ứng viên được chấm bằng kiểm định chéo chia theo vùng đô thị: mỗi lượt chấm trên những vùng mô hình chưa từng thấy. Cột 2025 chỉ để đối chiếu: luật chọn không đọc nó.
+```
+python -m stroke_advisor app
+```
 
-| Mô hình | Họ | AUC-PR (kiểm định chéo) | ROC-AUC (kiểm định chéo) | AUC-PR (2025) | ROC-AUC (2025) |
-|---|---|---|---|---|---|
-| Trung bình logit: LightGBM ràng buộc đơn điệu (môi trường) + FT-Transformer (PyTorch) | ghép mô hình | 0,1594 ± 0,0073 | 0,8154 | 0,1669 | 0,8107 |
-| Stacking 10 mô hình | ghép mô hình | 0,1592 ± 0,0071 | 0,8153 | 0,1667 | 0,8110 |
-| **LightGBM ràng buộc đơn điệu (môi trường)** ✓ | cây (boosting) | 0,1585 ± 0,0075 | 0,8148 | 0,1654 | 0,8101 |
-| CatBoost | cây (boosting) | 0,1582 ± 0,0076 | 0,8148 | 0,1649 | 0,8099 |
-| LightGBM | cây (boosting) | 0,1582 ± 0,0073 | 0,8147 | 0,1654 | 0,8102 |
-| FT-Transformer (PyTorch) | học sâu | 0,1580 ± 0,0075 | 0,8143 | 0,1666 | 0,8097 |
-| XGBoost | cây (boosting) | 0,1578 ± 0,0066 | 0,8147 | 0,1655 | 0,8103 |
-| LightGBM ràng buộc đơn điệu (tuổi + môi trường) | cây (boosting) | 0,1557 ± 0,0077 | 0,8144 | 0,1630 | 0,8095 |
-| MLP + embedding (PyTorch) | học sâu | 0,1555 ± 0,0079 | 0,8106 | 0,1635 | 0,8080 |
-| HistGradientBoosting | cây (boosting) | 0,1553 ± 0,0065 | 0,8125 | 0,1639 | 0,8096 |
-| LightGBM ràng buộc đơn điệu | cây (boosting) | 0,1550 ± 0,0078 | 0,8140 | 0,1615 | 0,8089 |
-| Logistic Regression | tuyến tính | 0,1487 ± 0,0067 | 0,8099 | 0,1538 | 0,8041 |
+Xem thử web với dữ liệu mẫu (lệnh đầu in ra hai tài khoản có mật khẩu ngẫu nhiên và tạo một đợt khám 50 hồ sơ):
 
-**Mô hình triển khai: LightGBM ràng buộc đơn điệu (môi trường)** - mô hình cây có AUC-PR kiểm định chéo cao nhất, đồng thời bị cấm học ngược y văn ở 3 yếu tố; mức chặt hơn (LightGBM ràng buộc đơn điệu) kém 0,0035, mức chặt hơn (LightGBM ràng buộc đơn điệu (tuổi + môi trường)) kém 0,0028 nên vượt dung sai.
+```
+python -m stroke_advisor.web demo
+python -m stroke_advisor.web serve --db instance/demo.db
+```
 
-Đối chứng mạnh nhất ngoài họ cây là Trung bình logit: LightGBM ràng buộc đơn điệu (môi trường) + FT-Transformer (PyTorch): chênh +0,0004 AUC-PR (KTC 95%: −0,0002 đến +0,0011) - chưa tới ngưỡng 0,005 đã ấn định, nên không đáng đánh đổi lời giải thích TreeSHAP chính xác của họ cây.
+### Dòng lệnh
 
-Sau khi chọn, mô hình còn được tinh chỉnh sâu thêm 24 phép thử Optuna: AUC-PR kiểm định chéo 0,1585 → 0,1584 (không cải thiện nên giữ bộ tham số cũ).
+Ba cách gọi tương đương: `stroke-advisor ...` (đã kích hoạt `.venv`), `python -m stroke_advisor ...`, hoặc
+`run ...` trên Windows.
 
-![So sánh các mô hình bằng kiểm định chéo theo vùng](reports/figures/07_model_comparison.png)
+| Việc | Lệnh |
+| --- | --- |
+| Ước tính và giải thích một hồ sơ | `stroke-advisor predict --sample 2` |
+| Thử "nếu... thì" | `stroke-advisor predict --sample 2 --what-if smoking="formerly smoked" bmi=25` |
+| Chấm một tệp nhiều hồ sơ | `stroke-advisor score ho_so.csv` |
+| Tạo tệp mẫu để điền | `stroke-advisor template` |
+| Hỏi trợ lý AI về một hồ sơ (có tính phí) | `stroke-advisor chat --sample 2` |
+| Giám sát trợ lý AI | `stroke-advisor trace summary` |
+| Tìm lượt hỏi hỏng, xem một lượt | `stroke-advisor trace list --errors`, `stroke-advisor trace show <mã>` |
+| Xem mô hình đang dùng | `stroke-advisor info` |
+| Chạy kiểm thử | `stroke-advisor test` |
 
-## Yếu tố môi trường: thêm vào, đo thật, nói thật
+`stroke-advisor --help` liệt kê mọi lệnh.
 
-Mỗi hồ sơ được ghép với không khí của vùng đô thị nơi người đó sống: bụi mịn PM2.5, ozone, NO2, tỉ lệ ngày không khí xấu và nhiệt độ, lấy trung bình 3 năm trước năm khảo sát từ trạm đo của EPA. Ba câu hỏi, ba câu trả lời:
+## Trạng thái dự án
 
-**1. Môi trường có làm mô hình xếp hạng tốt hơn không?** Chưa đo được. Thêm 5 biến môi trường làm AUC-PR năm 2025 đổi +0,0002 (KTC 95%: −0,0025 đến +0,0028), tốt hơn ở 1/5 lượt kiểm định chéo. Số đo ở cấp cả vùng đô thị quá thô để phân biệt hai người sống cùng thành phố.
+Đang phát triển. Bản 2.0.0; cập nhật ngày 14/12/2026.
 
-**2. Môi trường có liên hệ với đột quỵ không?** Có, ở bụi mịn. Tỉ số chênh sau khi hiệu chỉnh tuổi, giới, bệnh nền, lối sống, học vấn và chủng tộc (sai số chuẩn theo cụm vùng đô thị):
+| Phần | Trạng thái |
+| --- | --- |
+| Bộ kiểm thử tự động (`tests/`) | 351 bài, chạy đạt hết trên macOS, Python 3.12 |
+| Mô hình triển khai, kiểm định ngoài năm 2025 | Đã chạy; số liệu ở [KET_QUA.md](KET_QUA.md) và [model card](reports/model_card.md) |
+| Web (đợt khám, hồ sơ, phân tích, phòng khám) | Đã kiểm trong trình duyệt ngày 08/12/2026 trên Windows; chưa kiểm lại trên macOS |
+| Trợ lý AI với API thật | Chưa chạy lại sau khi thêm giới hạn công cụ và ghi vết; mới kiểm bằng máy chủ giả. Kiểm bằng `stroke-advisor chat --smoke` (có tính phí) |
+| Đọc ảnh bệnh án với API thật | **Chưa chạy.** Chưa đo độ chính xác trên bệnh án thật |
+| Kiểm định trên dữ liệu người Việt Nam | **Chưa có** |
+| Thẩm định lâm sàng | **Chưa có** |
 
-| Yếu tố | Mức tăng xét | Tỉ số chênh 2019-2023 | Lặp lại trên 2025 | Kết luận |
-|---|---|---|---|---|
-| Bụi mịn PM2.5 | +1,3 µg/m³ | 1,042 (1,015–1,070) | 1,070 (1,024–1,117) | **tái lập được** |
-| Ozone mặt đất | +4,5 ppb | 1,028 (0,998–1,059) | 0,999 (0,940–1,063) | khoảng tin cậy chứa 1 |
-| Khí NO2 | +5,1 ppb | 0,956 (0,911–1,002) | 0,963 (0,901–1,031) | khoảng tin cậy chứa 1 |
-| Ngày không khí xấu | +3,3 % số ngày | 0,999 (0,992–1,005) | 1,003 (0,979–1,028) | khoảng tin cậy chứa 1 |
-| Nhiệt độ trung bình năm | +3,2 °C | 1,023 (1,001–1,045) | 1,024 (1,001–1,047) | **tái lập được** |
+## Tóm tắt mô hình
 
-**3. Mô hình có học ngược về ô nhiễm không?** Không thể: 3 biến ô nhiễm bị ràng buộc đơn điệu, nên khi không khí bẩn hơn điểm nguy cơ không bao giờ giảm. Đưa cả cộng đồng từ mức sạch (phân vị 10) lên mức bẩn (phân vị 90):
+Bản đầy đủ: [model card](reports/model_card.md). Toàn bộ số liệu, hình và khoảng tin cậy: [KET_QUA.md](KET_QUA.md),
+sinh tự động từ mô hình đã lưu, không gõ tay.
 
-| Yếu tố | Mức sạch → mức bẩn | Nguy cơ trung bình | Tỉ số |
-|---|---|---|---|
-| Bụi mịn PM2.5 | 6,2 → 9,0 µg/m³ | 3,73% → 4,05% | ×1,085 |
-| Ozone mặt đất | 35,9 → 45,1 ppb | 3,92% → 3,91% | ×0,999 |
-| Khí NO2 | 5,2 → 14,1 ppb | 3,92% → 3,97% | ×1,011 |
-| Ngày không khí xấu | 0,3 → 7,2 % số ngày | 3,93% → 3,96% | ×1,008 |
-| Nhiệt độ trung bình năm | 9,4 → 19,1 °C | 3,83% → 4,15% | ×1,082 |
-| PM2.5 + NO2 + ngày không khí xấu cùng lúc | phân vị 10 → phân vị 90 | 3,70% → 4,09% | ×1,104 |
+**Mô hình.** LightGBM, 19 đầu vào (tuổi, giới, BMI, 8 bệnh nền, 3 thói quen, 5 số đo môi trường), bị cấm học ngược
+y văn ở ba biến ô nhiễm. Tệp: `models/prediction_engine.joblib`.
 
-Vậy môi trường vào sản phẩm với đúng vai của nó: một yếu tố bối cảnh có bằng chứng dịch tễ, được hiển thị và mô phỏng cho từng nơi làm việc, chứ không được quảng cáo là thứ làm mô hình chính xác hơn.
+**Dùng để làm gì.** Xếp thứ tự mời khám tầm soát trong một danh sách người trưởng thành, cho người phụ trách y tế
+hoặc nhân sự của doanh nghiệp, có bác sĩ xem lại.
 
-![Tỉ số chênh đã hiệu chỉnh của từng yếu tố môi trường](reports/figures/17_environment_odds_ratios.png)
+**Không dùng để làm gì.** Chẩn đoán; dự báo một người sẽ đột quỵ trong N năm tới; thay ý kiến bác sĩ. Con số là xác
+suất một người có hồ sơ như vậy **đã từng** được bác sĩ cho biết bị đột quỵ, không phải nguy cơ tương lai.
 
-![Mô hình triển khai phản ứng thế nào khi từng yếu tố môi trường thay đổi](reports/figures/18_environment_response.png)
+**Dữ liệu học.** Khảo sát CDC BRFSS toàn quốc Hoa Kỳ 2019, 2021, 2023 (1.249.085 hồ sơ tự khai, 50.429 ca) ghép số
+đo không khí EPA theo bang. Năm 2025 (341.620 hồ sơ) được giữ riêng để kiểm định.
 
-## Giải thích được từng người
+**Kết quả trên năm 2025.**
 
-Điểm số nào cũng đi kèm lý do. Mỗi hồ sơ có phân rã TreeSHAP chính xác (tổng các đóng góp đúng bằng điểm), được đối chiếu từng yếu tố với khuyến cáo AHA/ASA 2024 trước khi hiển thị, và có mô phỏng "nếu... thì" cho những yếu tố thay đổi được. Biến bối cảnh như ozone hay nhiệt độ không bao giờ bị gọi là nguyên nhân.
+| Thước đo | Giá trị |
+| --- | --- |
+| ROC-AUC | 0,802 (khoảng tin cậy 95%: 0,798 đến 0,805) |
+| AUC-PR | 0,169 (mức ngẫu nhiên 0,044) |
+| Số ca nằm trong diện mời khi mời 36,8% danh sách | 80,2% |
+| Số ca quan sát / số ca dự đoán | 1,04 |
 
-![Tầm quan trọng toàn cục của 19 yếu tố theo SHAP](reports/figures/19_shap_importance.png)
+**Kết quả khác nhau theo nhóm người.**
 
-![Giải thích cục bộ cho ba hồ sơ mẫu](reports/figures/21_local_explanation.png)
+- Người đang đi làm: ngưỡng chung chỉ đưa 55% số ca vào diện mời. Phải dùng bộ ngưỡng riêng cho nhóm này (chọn khi
+  tạo đợt khám), khi đó tìm 80% số ca và mời 37% danh sách.
+- Nông thôn: ROC-AUC 0,777, thấp hơn mức chung 0,802 ([docs/05](docs/05_tong_ket_cac_lan_huan_luyen.md), lần 13).
+- Một số nhóm chủng tộc trong dữ liệu Hoa Kỳ: con số thấp hơn tỉ lệ thật (quan sát / dự đoán tới 1,34); thứ tự xếp
+  trong nhóm vẫn dùng được.
 
-## Web cho doanh nghiệp
+**Giới hạn.**
 
-Quy trình năm bước, mỗi bước có tiêu chí công khai: chuẩn bị tệp → tạo đợt khám kèm môi trường nơi làm việc → xếp ưu tiên theo hai ngưỡng đã chốt trước (một bộ cho người đang đi làm, một bộ cho mọi người trưởng thành, chọn theo từng đợt) → giải thích từng người → theo dõi mời khám và xuất danh sách. Một hình duy nhất đi xuyên mọi trang, **thước ngưỡng**: cả danh sách, từng người và từng phép thử "nếu... thì" đều nằm trên cùng một thanh có hai vạch ngưỡng. Có phân quyền, nhật ký truy vết, API, và toàn bộ dữ liệu sức khỏe ở lại trên máy chủ của doanh nghiệp.
+- Dữ liệu là người trưởng thành ở Hoa Kỳ, tự khai qua điện thoại. Chưa kiểm định trên người Việt Nam.
+- Khảo sát chỉ gặp người còn sống sau đột quỵ.
+- Số đo môi trường là của vùng, không phải phơi nhiễm của từng người; nồng độ bụi mịn ở nhiều thành phố châu Á nằm
+  ngoài khoảng mô hình đã học.
+- Ở hồ sơ có rất nhiều bệnh nền, con số có thể không tăng theo tuổi.
 
-Bác sĩ có chỗ làm việc riêng, **Phòng khám**: danh sách người chờ theo đúng thứ tự mời, mỗi người một phiếu khám gói trong một màn hình, chọn kết quả bằng phím 1, 2, 3 rồi bấm một nút để sang người kế tiếp.
+## Dữ liệu
 
-Với một hồ sơ lẻ, bác sĩ **chụp ảnh bệnh án** là đủ. Phần mềm đọc ảnh thành hồ sơ, đặt từng mục cạnh đúng dòng chữ trong bệnh án để đối chiếu, rồi trả lời thẳng ba câu: **có nguy cơ không, vì đang có gì, hồ sơ còn thiếu gì**. Mục còn thiếu không chỉ được liệt kê: phần mềm thử từng mục một và nói mục nào đủ sức đổi nhóm của người này, kèm cách bổ sung. Những điều bệnh án ghi mà mô hình chưa dùng (số đo huyết áp, rung nhĩ, đường huyết...) được để riêng cho bác sĩ cân nhắc. Bên dưới là bốn biểu đồ: con số từ đâu ra (thác đóng góp cộng dồn đúng bằng con số), cao hay thấp so với người cùng giới cùng lứa tuổi, cùng hồ sơ ở các tuổi khác, và con số đổi thế nào nếu khác đi một yếu tố lối sống. Biểu đồ nào cũng kèm một câu nói rõ nó không nói điều gì.
+Dữ liệu đều công khai, của cơ quan liên bang Hoa Kỳ, không cần tài khoản.
 
-**Trang giới thiệu**
+- `data/processed/dataset.parquet` (đi kèm kho mã): CDC SMART BRFSS theo vùng đô thị, ghép EPA AQS. Dựng lại bằng
+  `scripts/00_download_data.py` rồi `scripts/01_build_dataset.py`.
+- `data/processed/national.parquet` (bộ mô hình đang dùng): BRFSS toàn quốc 2019 đến 2025. Dựng bằng
+  `scripts/01b_build_national.py`; cần bốn tệp `LLCP{năm}XPT.zip` của CDC (65 đến 98 MB mỗi tệp) đặt ở
+  `data/raw/brfss_national/`, tải tại `https://www.cdc.gov/brfss/annual_data/{năm}/files/LLCP{năm}XPT.zip`.
 
-![Trang giới thiệu](docs/anh/01_trang_gioi_thieu.png)
+Chi tiết biến và cách ghép: [docs/01](docs/01_du_lieu_va_dac_trung.md).
 
-**Một đợt khám: cả danh sách nằm trên thước ngưỡng, xếp sẵn thứ tự mời**
+## Huấn luyện lại và thí nghiệm
 
-![Một đợt khám: cả danh sách nằm trên thước ngưỡng, xếp sẵn thứ tự mời](docs/anh/02_dot_kham.png)
+Mỗi bước là một kịch bản đánh số; bước đã xong được lưu đệm trong `models/cache/`. Thêm `--fast` để chạy thử vài
+phút trên mẫu con (số liệu của `--fast` không dùng để báo cáo).
 
-**Một hồ sơ: vì sao con số cao, đối chiếu khuyến cáo, mô phỏng "nếu... thì"**
+| Bước | Nội dung | Lệnh |
+| --- | --- | --- |
+| 0 | Tải dữ liệu gốc CDC, EPA | `python scripts/00_download_data.py` |
+| 0a, 0b | Dựng bộ dữ liệu vùng đô thị, toàn quốc | `python scripts/01_build_dataset.py`, `python scripts/01b_build_national.py` |
+| 0 | Khám phá dữ liệu | `python scripts/02_eda.py` |
+| 0 | So bốn cách xử lý mất cân bằng | `python scripts/03_imbalance.py` |
+| 1 | Tinh chỉnh, kiểm định chéo theo vùng, chọn mô hình, chấm năm 2025 | `python scripts/04_train.py` |
+| 1b | Học mô hình triển khai trên bộ toàn quốc | `python scripts/04b_train_national.py` |
+| 2 | Phân tích độ nhạy | `python scripts/05_sensitivity.py` |
+| 2 | Giải thích bằng SHAP | `python scripts/06_explain.py` |
+| 7 | Chưng cất mô hình, vòng 1 và vòng 2 | `python scripts/07_distill.py`, `python scripts/07b_distill_round2.py` |
+| | Sinh lại trang kết quả | `python -m stroke_advisor.showcase --tests 351` |
 
-![Một hồ sơ: vì sao con số cao, đối chiếu khuyến cáo, mô phỏng "nếu... thì"](docs/anh/03_ho_so.png)
+Trước khi thử cải tiến mô hình, đọc [docs/05](docs/05_tong_ket_cac_lan_huan_luyen.md) (mục "Những gì không cần thử
+lại") và [docs/06](docs/06_chung_cat_mo_hinh.md) (mục "Quy tắc: không được làm").
 
-**Phân tích đợt khám: đã mời đến đâu, việc nên làm tiếp**
+## Trợ lý AI
 
-![Phân tích đợt khám: đã mời đến đâu, việc nên làm tiếp](docs/anh/04_phan_tich.png)
-
-**Tiêu chí và bằng chứng: năm bước, hai ngưỡng, toàn bộ kết quả kiểm định**
-
-![Tiêu chí và bằng chứng: năm bước, hai ngưỡng, toàn bộ kết quả kiểm định](docs/anh/05_tieu_chi.png)
-
-**Chụp ảnh bệnh án: có nguy cơ không, vì đang có gì, hồ sơ còn thiếu gì**
-
-![Chụp ảnh bệnh án: có nguy cơ không, vì đang có gì, hồ sơ còn thiếu gì](docs/anh/06_phan_tich_ho_so.png)
-
-**Cùng hồ sơ đó dưới dạng biểu đồ: con số từ đâu ra, so với người cùng lứa**
-
-![Cùng hồ sơ đó dưới dạng biểu đồ: con số từ đâu ra, so với người cùng lứa](docs/anh/08_bieu_do_ho_so.png)
-
-**Hồ sơ còn thiếu gì: thử từng mục một, mục nào đủ sức đổi nhóm thì bổ sung trước**
-
-![Hồ sơ còn thiếu gì: thử từng mục một, mục nào đủ sức đổi nhóm thì bổ sung trước](docs/anh/09_muc_con_thieu.png)
-
-**Phiếu khám của bác sĩ: vì sao được mời, biểu đồ, ghi kết quả rồi sang người kế tiếp**
-
-![Phiếu khám của bác sĩ: vì sao được mời, biểu đồ, ghi kết quả rồi sang người kế tiếp](docs/anh/07_phieu_kham.png)
-
-## Kiểm định khắt khe đến đâu
-
-- **Năm 2025 bị khóa.** Không tham gia huấn luyện, tinh chỉnh, chọn mô hình hay chọn ngưỡng; chỉ mở ra để chấm mô hình đã chốt.
-- **Chia theo vùng, không chia theo người.** Kiểm định chéo nhóm theo 145 vùng đô thị, vì biến môi trường giống nhau trong cả một vùng - chia ngẫu nhiên sẽ rò rỉ.
-- **Luật chọn viết trước.** Mô hình triển khai phải thuộc họ cây; trong bậc thang ràng buộc đơn điệu, mức chặt nhất không kém quá 0,001 AUC-PR được chọn; học sâu và ghép mô hình chỉ làm đối chứng.
-- **Khoảng tin cậy ở mọi con số.** Bootstrap cho từng thước đo, kèm khoảng tin cậy lấy mẫu lại theo vùng đô thị cho các thước đo chính của năm 2025; bootstrap theo cụm vùng cho các phép so sánh tập biến.
-- **Phân tích độ nhạy.** Bỏ nhóm biến môi trường, thêm các nhóm biến đã loại (kinh tế - xã hội, thuốc đang dùng, hệ quả của đột quỵ) để biết mỗi quyết định thiết kế tốn bao nhiêu điểm.
-- **Soi theo từng nhóm người.** Độ nhạy và hiệu chuẩn theo giới, nhóm tuổi, chủng tộc trên năm kiểm định ngoài; theo học vấn và tình trạng việc làm trong [tài liệu huấn luyện](docs/02_huan_luyen_va_kiem_dinh.md).
-
-![Kết quả theo từng nhóm người trên năm kiểm định ngoài](reports/figures/15_subgroups.png)
-
-## Giới hạn, nói thẳng
-
-- Điểm số là **xác suất một người thuộc nhóm từng đột quỵ** (tỉ lệ hiện mắc), không phải dự báo đột quỵ trong 10 năm tới. Dùng để xếp thứ tự mời khám, không để chẩn đoán.
-- Dữ liệu là người trưởng thành ở Hoa Kỳ tự khai qua điện thoại. Trước khi dùng cho người lao động Việt Nam cần một đợt kiểm định tại chỗ; số đo môi trường ngoài khoảng dữ liệu huấn luyện được phần mềm cảnh báo.
-- Môi trường đo ở cấp vùng đô thị, không phải phơi nhiễm cá nhân.
-- Khảo sát chỉ gặp được người còn sống sau đột quỵ: 30.125 ca ở đây là những người sống sót và trả lời được phỏng vấn.
-- Ở hồ sơ có nhiều bệnh nền nặng, điểm số có thể không tăng theo tuổi: giữ nguyên hồ sơ và thêm 10 tuổi thì 1,1% hồ sơ năm 2025 có điểm giảm, nhưng chỉ 7 trên 123.349 hồ sơ đổi nhóm. Bản ép điểm số tăng theo tuổi đã được thử và bị luật chọn loại vì kém 0,0028 AUC-PR.
-- Con số 80% là trên mọi người trưởng thành, phần lớn ca đột quỵ nằm ở người đã nghỉ hưu hoặc không thể làm việc. Với người đang đi làm, cùng ngưỡng chỉ đưa 55% số ca vào diện mời khám (mời 15% danh sách), và điểm số cao hơn tỉ lệ thật khoảng 1,4 lần. Thứ tự mời vẫn có giá trị: ở người đi làm 18-64 tuổi, cùng số người mời, mô hình tìm 369 ca so với 162 ca của cách xếp theo tuổi. Vì thế mỗi đợt khám chọn được bộ ngưỡng riêng cho người đang đi làm (mặc định cho đợt mới, mời từ 1,4%): trên người đang đi làm năm 2025 bộ này tìm 79% số ca, đổi lại phải mời 37% danh sách và cứ khoảng 32 người được mời mới có 1 người từng đột quỵ.
-- Điểm số thấp hơn tỉ lệ thật ở một số nhóm chủng tộc (quan sát / kỳ vọng: người bản địa Mỹ hoặc Alaska (1,34), chủng tộc khác (1,29), da đen (1,28)): thứ tự xếp trong từng nhóm vẫn tốt, nhưng con số tuyệt đối của các nhóm này bị đánh giá thấp.
+Trợ lý không tự tính con số. Nó diễn giải kết quả của mô hình và gọi một công cụ chỉ đọc (`simulate_risk`) để mô
+phỏng "nếu... thì". Số lần gọi công cụ, số yếu tố mỗi kịch bản và hạn mức token của phiên đều có giới hạn, đổi được
+trong `.env`. Mỗi câu hỏi để lại một vết trong `instance/traces/`; mặc định vết không chứa dữ liệu sức khoẻ và tự
+xoá sau 30 ngày. Chi tiết: [docs/07](docs/07_quan_ly_tro_ly_ai.md).
 
 ## Nguồn
 
-- CDC - SMART: BRFSS City and County Data, 2019, 2021, 2023, 2025.
-- US EPA - AirData (Air Quality System), 2016-2024.
-- Bushnell và cs. (2024). *Guideline for the Primary Prevention of Stroke*. Stroke 55:e344–e424.
-- Rajagopalan và cs. (2020). *Personal-Level Protective Actions Against Particulate Matter Air Pollution Exposure*. Circulation 142(23).
-- Yuan và cs. (2019). *Long-term exposure to PM2.5 and stroke: a systematic review and meta-analysis of cohort studies*. Environmental Research.
-- Ke và cs. (2017) LightGBM · Gorishniy và cs. (2021) FT-Transformer · Lundberg, Lee (2017) SHAP.
+Mỗi con số, mỗi khuyến cáo và mỗi phương pháp trong dự án đều dẫn về một nguồn. Danh sách đầy đủ, kèm nguồn đối
+chiếu của từng yếu tố trong 19 yếu tố: [docs/04](docs/04_tai_lieu_tham_khao.md).
 
-Báo cáo chi tiết từng giai đoạn nằm trong [`reports/`](reports): khám phá dữ liệu, xử lý mất cân bằng, [model card](reports/model_card.md), [phân tích độ nhạy](reports/sensitivity_report.md), giải thích mô hình. Tài liệu kỹ thuật nằm trong [`docs/`](docs): [dữ liệu và đặc trưng](docs/01_du_lieu_va_dac_trung.md), [huấn luyện và kiểm định](docs/02_huan_luyen_va_kiem_dinh.md), [web và quy trình](docs/03_web_va_quy_trinh.md), [tài liệu tham khảo](docs/04_tai_lieu_tham_khao.md).
+| Loại | Nguồn | Dùng vào việc gì |
+| --- | --- | --- |
+| Dữ liệu | [CDC BRFSS, dữ liệu hằng năm](https://www.cdc.gov/brfss/annual_data/annual_data.htm) và [SMART BRFSS](https://www.cdc.gov/brfss/smart/Smart_data.htm) | Hồ sơ sức khỏe tự khai của người trưởng thành ở Hoa Kỳ, 2019 đến 2025 |
+| Dữ liệu | [US EPA AirData (AQS)](https://aqs.epa.gov/aqsweb/airdata/download_files.html) | PM2.5, ozone, NO2, nhiệt độ, số ngày không khí xấu |
+| Khuyến cáo y khoa | [AHA/ASA 2024, Guideline for the Primary Prevention of Stroke](https://www.ahajournals.org/doi/10.1161/STR.0000000000000475) | Đối chiếu tăng huyết áp, mỡ máu, đái tháo đường, hút thuốc, rượu bia, vận động, BMI |
+| Khuyến cáo y khoa | [WHO Global Air Quality Guidelines 2021](https://www.who.int/publications/i/item/9789240034228) | Mốc an toàn của PM2.5 và NO2 |
+| Khuyến cáo y khoa | [AHA 2020, Personal-Level Protective Actions Against Particulate Matter](https://www.ahajournals.org/doi/10.1161/CIR.0000000000000931) | Lời khuyên giảm phơi nhiễm bụi mịn |
+| Phương pháp | [Ke và cs. 2017, LightGBM](https://papers.nips.cc/paper/6907-lightgbm-a-highly-efficient-gradient-boosting-decision-tree) | Mô hình ước tính nguy cơ |
+| Phương pháp | [Lundberg, Lee 2017, SHAP](https://papers.nips.cc/paper/7062-a-unified-approach-to-interpreting-model-predictions) | Giải thích đóng góp của từng yếu tố |
+| Phương pháp | [Gorishniy và cs. 2021, FT-Transformer](https://arxiv.org/abs/2106.11959) | Mô hình học sâu đối chứng, thầy trong chưng cất |
+| Phương pháp | [Hinton và cs. 2015, Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) và 11 nguồn khác | Chưng cất mô hình; bảng đầy đủ ở [docs/06](docs/06_chung_cat_mo_hinh.md) mục 2 |
+| Cách viết tài liệu | [Standard Readme](https://github.com/RichardLitt/standard-readme/blob/main/spec.md), [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) | Khung của README, nhật ký thay đổi, mục tóm tắt mô hình |
+
+Con số trong README lấy từ [KET_QUA.md](KET_QUA.md), tệp này sinh tự động từ `models/prediction_engine.joblib` và
+`reports/tables/`. Muốn kiểm lại một con số: chạy `stroke-advisor info` hoặc mở bảng tương ứng trong `reports/tables/`.
+
+## Nhật ký phát triển
+
+| Ngày | Việc chính |
+| --- | --- |
+| 2026-12-14 | Chưng cất mô hình (2 vòng), giới hạn công cụ và vết của trợ lý AI, README theo chuẩn |
+| 2026-12-09 | Học lại trên BRFSS toàn quốc, tổng kết 14 lần huấn luyện |
+| 2026-12-08 | Bản 2.0: dữ liệu mới, 12 mô hình, web cho bác sĩ, ngưỡng cho người đi làm |
+| 2026-12-07 | Web doanh nghiệp theo đợt khám |
+| 2026-12-05 | Bản 1.2.0, lần đầu lên GitHub |
+
+- Từng ngày đã làm gì, kết quả đo được, việc không thành: [docs/NHAT_KY.md](docs/NHAT_KY.md).
+- Thay đổi theo phiên bản: [CHANGELOG.md](CHANGELOG.md).
+
+## Tài liệu
+
+| Tệp | Nội dung |
+| --- | --- |
+| [KET_QUA.md](KET_QUA.md) | Toàn bộ kết quả, hình, ảnh chụp web (sinh tự động) |
+| [reports/model_card.md](reports/model_card.md) | Model card đầy đủ |
+| [CHANGELOG.md](CHANGELOG.md) | Thay đổi theo phiên bản |
+| [docs/NHAT_KY.md](docs/NHAT_KY.md) | Nhật ký phát triển theo ngày |
+| [docs/01](docs/01_du_lieu_va_dac_trung.md) | Dữ liệu và 19 đặc trưng |
+| [docs/02](docs/02_huan_luyen_va_kiem_dinh.md) | Huấn luyện và kiểm định |
+| [docs/03](docs/03_web_va_quy_trinh.md) | Web và quy trình năm bước |
+| [docs/04](docs/04_tai_lieu_tham_khao.md) | Tài liệu tham khảo |
+| [docs/05](docs/05_tong_ket_cac_lan_huan_luyen.md) | Tổng kết mọi lần huấn luyện |
+| [docs/06](docs/06_chung_cat_mo_hinh.md) | Chưng cất mô hình: bài đã đọc, kết quả, quy tắc không được làm |
+| [docs/07](docs/07_quan_ly_tro_ly_ai.md) | Quản lý trợ lý AI: giới hạn công cụ, vết, giám sát, nhật ký |
+
+## Hỗ trợ và người phụ trách
+
+- Báo lỗi và câu hỏi: [GitHub Issues](https://github.com/giakhanh22102004abcd-cmyk/stroke-risk-explainer/issues).
+- Người phụ trách: [@giakhanh22102004abcd-cmyk](https://github.com/giakhanh22102004abcd-cmyk).
+- Khi báo lỗi của trợ lý AI, gửi kèm mã vết in ở dòng lỗi (`[mã vết tr_...]`). Không gửi hồ sơ sức khỏe thật.
+
+## Đóng góp
+
+Nhận báo lỗi và đề xuất qua Issues. Trước khi gửi thay đổi:
+
+1. Chạy `stroke-advisor test`; mọi bài phải qua.
+2. Thay đổi mô hình phải có luật chọn viết trước khi chạy và không chấm năm 2025 khi chưa qua luật trên dữ liệu phát
+   triển (xem docs/05 và docs/06).
+3. Không đưa tệp `.env`, thư mục `instance/` hay dữ liệu sức khỏe thật vào kho mã.
+4. Thay đổi nào làm kết quả đổi (mô hình, con số, số bài kiểm thử, trạng thái một phần) thì sửa README này trong
+   cùng lần thay đổi, sinh lại `KET_QUA.md` nếu mô hình đổi, và ghi vào `CHANGELOG.md` cùng `docs/NHAT_KY.md`.
+
+README này theo thứ tự mục của [Standard Readme](https://github.com/RichardLitt/standard-readme/blob/main/spec.md),
+nhật ký thay đổi theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+nội dung tối thiểu theo [GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes)
+và [hướng dẫn README của Google](https://google.github.io/styleguide/docguide/READMEs.html); mục "Tóm tắt mô hình"
+theo [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) và
+[hướng dẫn model card của Hugging Face](https://huggingface.co/docs/hub/model-cards).
+
+## Giấy phép
+
+Kho mã chưa có tệp `LICENSE`. Khi chưa có giấy phép, mặc định mọi quyền được giữ lại: người khác xem được mã nhưng
+chưa được phép dùng lại, sửa hay phân phối. Dữ liệu CDC BRFSS và EPA AQS là dữ liệu công khai của chính phủ Hoa Kỳ.

@@ -15,7 +15,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"                         # tệp nén gốc của CDC và EPA (không sửa, không đưa lên git)
 PROCESSED_DIR = DATA_DIR / "processed"
-DATASET_PATH = PROCESSED_DIR / "dataset.parquet"   # bộ dữ liệu đã ghép: cá nhân (BRFSS) + môi trường (EPA)
+SMART_DATASET_PATH = PROCESSED_DIR / "dataset.parquet"   # bản 2.0 đầu: CDC SMART (vùng đô thị) + EPA, đã thay
+DATASET_PATH = PROCESSED_DIR / "national.parquet"   # bộ đang dùng: BRFSS toàn quốc 2019-2025 + môi trường theo bang (EPA)
 
 MODELS_DIR = PROJECT_ROOT / "models"
 ENGINE_PATH = MODELS_DIR / "prediction_engine.joblib"

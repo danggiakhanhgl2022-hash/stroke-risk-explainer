@@ -356,7 +356,7 @@ def _cmd_chat(args: argparse.Namespace) -> int:
             try:
                 turns.append((question, *_ask_and_print(advisor, question)))
             except Exception as error:   # lỗi mạng, đăng nhập, quyền truy cập mô hình...
-                print(f"\nLỗi: {agent.describe_error(error, advisor.model)}", file=sys.stderr)
+                print(f"\nLỗi: {agent.describe_error(error, advisor.model)}" + (f" [mã vết {advisor.last_trace_id}]" if advisor.tracer.enabled else ""), file=sys.stderr)
                 status = 1
                 break
     else:
@@ -375,7 +375,7 @@ def _cmd_chat(args: argparse.Namespace) -> int:
             except KeyboardInterrupt:
                 print("\n(đã dừng câu trả lời)")
             except Exception as error:
-                print(f"\nLỗi: {agent.describe_error(error, advisor.model)}", file=sys.stderr)
+                print(f"\nLỗi: {agent.describe_error(error, advisor.model)}" + (f" [mã vết {advisor.last_trace_id}]" if advisor.tracer.enabled else ""), file=sys.stderr)
 
     footer = [_usage_line(advisor)] if advisor.usage["requests"] else []
     if args.smoke:
@@ -538,6 +538,57 @@ def _cmd_info(args: argparse.Namespace) -> int:
     print(f"Nguy cơ trung bình của quần thể tham chiếu: {pct(engine.average_risk)}")
     print("Con số là tỉ lệ hiện mắc (đã từng đột quỵ) học từ người trưởng thành ở Hoa Kỳ, không phải dự báo "
           "10 năm; chưa được kiểm chứng trên dữ liệu Việt Nam.")
+    return 0
+
+
+# --- trace -------------------------------------------------------------------
+def _cmd_trace(args: argparse.Namespace) -> int:
+    """Xem vết của trợ lý AI: tổng quan để giám sát, danh sách để tìm, một vết để gỡ lỗi."""
+    from . import tracing
+
+    directory = Path(args.dir) if args.dir else tracing.default_directory()
+    events = list(tracing.read_events(directory, args.days))
+    if args.as_json and args.action != "show":
+        rows = [tracing.overview(trace) for trace in tracing.group_traces(events).values()]
+        print(json.dumps(tracing.summarize(events) if args.action == "summary" else rows, ensure_ascii=False, indent=2))
+        return 0
+    if args.action == "show":
+        if not args.trace_id:
+            raise CliError("Cần mã vết: stroke-advisor trace show <mã> (lấy mã từ: stroke-advisor trace list)")
+        found = [event for event in events if str(event["trace_id"]).startswith(args.trace_id)]
+        if not found:
+            raise CliError(f"Không thấy vết {args.trace_id} trong {args.days} ngày gần nhất ở {directory}.")
+        for event in found:
+            if args.as_json:
+                print(json.dumps(event, ensure_ascii=False))
+                continue
+            rest = {key: value for key, value in event.items() if key not in ("ts", "event", "trace_id") and value is not None}
+            print(f"{event['ts'][11:23]}  {event['event']:<10}  " + "  ".join(f"{key}={value}" for key, value in rest.items()))
+        return 0
+    if not events:
+        print(f"Chưa có vết nào trong {args.days} ngày gần nhất ở {directory}.")
+        return 0
+    if args.action == "list":
+        rows = [tracing.overview(trace) for trace in tracing.group_traces(events).values()]
+        if args.errors:
+            rows = [row for row in rows if row["outcome"] not in tracing.GOOD_OUTCOMES or row["tool_errors"] or row["limits"]]
+        print(f"{'thời điểm (UTC)':<20} {'mã vết':<16} {'loại':<14} {'kết cục':<19} {'ms':>7} {'LLM':>4} {'c.cụ':>5} {'lỗi':>4}  giới hạn")
+        for row in rows[-args.limit:]:
+            print(f"{row['ts'][:19]:<20} {row['trace_id']:<16} {row['kind']:<14} {row['outcome']:<19} "
+                  f"{row['ms'] if row['ms'] is not None else '-':>7} {row['llm_calls']:>4} {row['tool_calls']:>5} "
+                  f"{row['tool_errors']:>4}  {', '.join(map(str, row['limits']))}")
+        return 0
+    summary = tracing.summarize(events)
+    share = lambda value: "-" if value is None else pct(value, 1)  # noqa: E731
+    print(f"Vết của trợ lý AI, {args.days} ngày gần nhất ({directory})")
+    print(f"  Số lượt hỏi: {summary['traces']}; trả lời được: {share(summary['answered_share'])}")
+    for name, count in summary["outcomes"].items():
+        print(f"    {tracing.OUTCOMES.get(name, 'Chưa kết thúc (tiến trình bị tắt giữa chừng)')}: {count}")
+    print(f"  Lần gọi API: {summary['llm_calls']}; lần gọi công cụ: {summary['tool_calls']}, "
+          f"trong đó bị từ chối: {summary['tool_errors']} ({share(summary['tool_error_share'])})")
+    print("  Giới hạn bị chạm: " + (", ".join(f"{name} x{count}" for name, count in summary["limits_hit"].items()) or "không"))
+    print(f"  Thời gian một lượt: trung vị {summary['latency_ms_p50'] or '-'} ms, p95 {summary['latency_ms_p95'] or '-'} ms")
+    print(f"  Token: vào {summary['input_tokens']}, ra {summary['output_tokens']}")
     return 0
 
 
@@ -737,6 +788,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub = add("template", _cmd_template, "Tạo tệp CSV mẫu để điền hồ sơ")
     sub.add_argument("output", nargs="?", default="ho_so_mau.csv", metavar="TỆP", help="Mặc định: ho_so_mau.csv")
     sub.add_argument("--force", action="store_true", help="Ghi đè nếu tệp đã tồn tại")
+
+    sub = add("trace", _cmd_trace, "Xem vết của trợ lý AI: giám sát (summary), tìm (list), gỡ lỗi một lượt (show)")
+    sub.add_argument("action", nargs="?", choices=("summary", "list", "show"), default="summary")
+    sub.add_argument("trace_id", nargs="?", metavar="MÃ", help="Mã vết (hoặc phần đầu của mã) cho lệnh show")
+    sub.add_argument("--days", type=int, default=7, help="Số ngày gần nhất (mặc định 7)")
+    sub.add_argument("--errors", action="store_true", help="list: chỉ các lượt hỏng, có công cụ bị từ chối hoặc chạm giới hạn")
+    sub.add_argument("--limit", type=int, default=50, help="list: số dòng mới nhất (mặc định 50)")
+    sub.add_argument("--dir", metavar="THƯ MỤC", help="Thư mục vết (mặc định instance/traces)")
+    sub.add_argument("--as-json", action="store_true", help="In dạng JSON cho chương trình giám sát đọc")
 
     add("info", _cmd_info, "Tóm tắt mô hình đang dùng: chất lượng, ngưỡng, các nhóm nguy cơ", needs_model=True)
     add("check", _cmd_check, "Kiểm tra môi trường: thư viện, dữ liệu, mô hình, trợ lý AI", needs_model=True)

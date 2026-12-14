@@ -535,7 +535,7 @@ def run(fast: bool = False, models: list[str] | None = None, log: Logger = _say)
         "strategy": "none",
         "calibrated": False,
         "features": FEATURE_NAMES,
-        "data_source": "CDC SMART BRFSS 2019-2025 (hồ sơ cá nhân) + EPA AQS 2016-2024 (môi trường)",
+        "data_source": "CDC BRFSS toàn quốc LLCP 2019-2025 (hồ sơ cá nhân) + EPA AQS 2013-2024 (môi trường theo bang)",
         "dev_years": list(config.DEV_YEARS),
         "test_year": config.TEST_YEAR,
         "n_train": int(len(dev)),

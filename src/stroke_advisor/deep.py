@@ -30,11 +30,12 @@ CARDINALITIES = [len(FEATURES[name].values) for name in CATEGORICAL]
 
 
 def pick_device(min_free_mb: int = 900) -> str:
-    """"cuda" nếu có GPU *và* còn đủ bộ nhớ trống (GPU có thể đang bận việc khác), ngược lại "cpu"."""
+    """"cuda" nếu có GPU *và* còn đủ bộ nhớ trống (GPU có thể đang bận việc khác); "mps" trên máy Mac chip Apple;
+    ngược lại "cpu"."""
     import torch
 
     if not torch.cuda.is_available():
-        return "cpu"
+        return "mps" if torch.backends.mps.is_available() else "cpu"
     try:
         free, _ = torch.cuda.mem_get_info()
     except Exception:  # noqa: BLE001 - driver cũ không trả được thông tin
@@ -154,13 +155,15 @@ class TabularNetClassifier(ClassifierMixin, BaseEstimator):
         loss_fn = torch.nn.BCEWithLogitsLoss()
         amp = device == "cuda"
         scaler = torch.amp.GradScaler(enabled=amp)
-        generator = torch.Generator(device=device).manual_seed(self.random_state)
+        # Bộ sinh số ngẫu nhiên trên "mps" không dùng được cho randperm: xáo trên CPU rồi chuyển chỉ số sang thiết bị.
+        shuffle_device = "cpu" if device == "mps" else device
+        generator = torch.Generator(device=shuffle_device).manual_seed(self.random_state)
 
         best_score, best_state, stale = -np.inf, None, 0
         self.history_: list[dict[str, float]] = []
         for epoch in range(p["max_epochs"]):
             net.train()
-            shuffled = train[torch.randperm(len(train), device=device, generator=generator)]
+            shuffled = train[torch.randperm(len(train), device=shuffle_device, generator=generator).to(device)]
             for start in range(0, len(shuffled), p["batch_size"]):
                 batch = shuffled[start:start + p["batch_size"]]
                 with torch.autocast(device_type=device, enabled=amp):

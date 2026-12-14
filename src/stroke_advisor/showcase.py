@@ -1,10 +1,12 @@
-"""Sinh ``README.md`` từ metadata của Prediction Engine và các bảng trong ``reports/tables``.
+"""Sinh trang kết quả ``KET_QUA.md`` từ metadata của Prediction Engine và các bảng trong ``reports/tables``.
 
-README chỉ trình bày kết quả. Mọi con số của bản 2.0 đều đọc từ mô hình đã huấn luyện và các bảng phân tích, nên
-chạy lại huấn luyện rồi chạy lại mô-đun này là README tự khớp - không con số nào gõ tay. Riêng các con số của bản
+Trang này chỉ trình bày kết quả. Mọi con số của bản 2.0 đều đọc từ mô hình đã huấn luyện và các bảng phân tích, nên
+chạy lại huấn luyện rồi chạy lại mô-đun này là trang tự khớp - không con số nào gõ tay. Riêng các con số của bản
 1.x (để đối chiếu) là hằng số lấy từ model card của bản đó.
 
-    python -m stroke_advisor.showcase            # ghi README.md
+``README.md`` là tệp viết tay (cách cài, cách chạy, trạng thái kiểm thử) và KHÔNG bị mô-đun này ghi đè.
+
+    python -m stroke_advisor.showcase            # ghi KET_QUA.md
     python -m stroke_advisor.showcase --tests 240
 """
 
@@ -18,7 +20,7 @@ from . import __version__, config
 from .formatting import pct, vi_number
 from .prediction_engine import BAND_HIGH, BAND_LABELS, BAND_LOW, BAND_MODERATE, PredictionEngine
 
-README_PATH = config.PROJECT_ROOT / "README.md"
+RESULTS_PATH = config.PROJECT_ROOT / "KET_QUA.md"   # README.md viết tay, không sinh từ đây
 SCREENS_DIR = config.PROJECT_ROOT / "docs" / "anh"
 REPO_URL = "https://github.com/giakhanh22102004abcd-cmyk/stroke-risk-explainer"
 NOTION_URL = "https://www.notion.so/42dadf769ce0816cb68bf00b5a2d2890"
@@ -474,7 +476,7 @@ def _sources() -> list[str]:
         "[model card](reports/model_card.md), [phân tích độ nhạy](reports/sensitivity_report.md), giải thích mô hình. "
         "Tài liệu kỹ thuật nằm trong [`docs/`](docs): [dữ liệu và đặc trưng](docs/01_du_lieu_va_dac_trung.md), "
         "[huấn luyện và kiểm định](docs/02_huan_luyen_va_kiem_dinh.md), [web và quy trình](docs/03_web_va_quy_trinh.md), "
-        "[tài liệu tham khảo](docs/04_tai_lieu_tham_khao.md).",
+        "[tài liệu tham khảo](docs/04_tai_lieu_tham_khao.md), [tổng kết mọi lần huấn luyện](docs/05_tong_ket_cac_lan_huan_luyen.md).",
         "",
     ]
 
@@ -487,8 +489,8 @@ def build(metadata: dict[str, Any], tests: int | None = None) -> str:
 
 def run(tests: int | None = None, engine_path: Path | str | None = None) -> Path:
     engine = PredictionEngine.load(engine_path or config.ENGINE_PATH)
-    README_PATH.write_text(build(engine.metadata, tests), encoding="utf-8")
-    return README_PATH
+    RESULTS_PATH.write_text(build(engine.metadata, tests), encoding="utf-8")
+    return RESULTS_PATH
 
 
 if __name__ == "__main__":

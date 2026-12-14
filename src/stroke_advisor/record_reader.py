@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from . import agent, config
+from . import agent, config, tracing
 from .schema import ENVIRONMENT_FEATURES, FEATURE_NAMES, FEATURES, ProfileError, format_value, parse_value
 
 logger = logging.getLogger(__name__)
@@ -417,12 +417,24 @@ def read_record(images: Sequence[bytes], *, client: Any | None = None, model: st
     if len(images) > MAX_IMAGES:
         raise ReaderError(f"Mỗi lần đọc tối đa {MAX_IMAGES} ảnh của cùng một bệnh án.")
     prepared = [prepare_image(data) for data in images]
+    # Vết của lần đọc: chỉ số ảnh, thời gian, token và kết cục - không bao giờ có ảnh hay nội dung bệnh án.
+    tracer, trace_id, watch = tracing.default_tracer(), tracing.new_id("tr"), tracing.Stopwatch()
+    tracer.emit("turn_start", trace_id, kind="record_reader", model=model, effort=effort, pages=len(prepared))
     try:
         message = _call(client if client is not None else agent.new_client(), prepared, model, effort, fallbacks)
-    except ReaderError:
+    except ReaderError as error:
+        tracer.emit("turn_end", trace_id, ms=watch.ms(), outcome="error", committed=False, error=type(error).__name__)
         raise
     except Exception as error:   # lỗi của SDK: đổi thành lời nhắn tiếng Việt nêu nguyên nhân có khả năng nhất
+        tracer.emit("turn_end", trace_id, ms=watch.ms(), outcome="error", committed=False, error=type(error).__name__,
+                    status=getattr(error, "status_code", None), request_id=getattr(error, "request_id", None))
         raise ReaderError("Chưa đọc được ảnh. " + agent.describe_error(error, model)) from error
+    usage = getattr(message, "usage", None)
+    tokens = {name: int(getattr(usage, name, 0) or 0) for name in ("input_tokens", "output_tokens")}
+    tracer.emit("llm_call", trace_id, round=0, ms=watch.ms(), model_requested=model, model=getattr(message, "model", None),
+                stop_reason=getattr(message, "stop_reason", None), request_id=getattr(message, "_request_id", None),
+                **tokens)
+    tracer.emit("turn_end", trace_id, ms=watch.ms(), outcome="answered", committed=True, requests=1, **tokens)
     reading = interpret(_answer(message), pages=len(prepared), model=str(getattr(message, "model", "") or model),
                         today=today)
     if not reading.is_record:

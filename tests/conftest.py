@@ -7,6 +7,7 @@ from pathlib import Path
 
 # Đặt trước khi nạp gói: bộ kiểm thử không bao giờ đọc tệp .env thật (nơi có thể chứa khoá API).
 os.environ["STROKE_ADVISOR_ENV_FILE"] = ""
+os.environ["STROKE_ADVISOR_TRACE"] = "0"   # kiểm thử không ghi vết vào instance/traces (test_tracing tự tạo bộ ghi)
 
 import pytest  # noqa: E402
 

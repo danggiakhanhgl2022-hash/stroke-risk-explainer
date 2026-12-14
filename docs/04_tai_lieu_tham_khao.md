@@ -58,3 +58,18 @@ Mỗi yếu tố đầu vào được đối chiếu với một nguồn; yếu 
 | Khí NO2 | [WHO Air Quality Guidelines 2021; AHA Scientific Statement 2020](https://www.who.int/publications/i/item/9789240034228) |
 | Ngày không khí xấu | [WHO Air Quality Guidelines 2021; AHA Scientific Statement 2020](https://www.who.int/publications/i/item/9789240034228) |
 | Nhiệt độ trung bình năm | Phân tích dữ liệu của dự án (chỉ dùng làm bối cảnh) |
+
+## 5. Chưng cất mô hình
+
+Mười hai bài đã đọc trước khi chạy thí nghiệm, kèm điều rút ra từ từng bài: [06_chung_cat_mo_hinh.md](06_chung_cat_mo_hinh.md) mục 2.
+
+## 6. Cách viết tài liệu của dự án
+
+| Nguồn | Dùng vào việc gì |
+|---|---|
+| [Standard Readme, đặc tả](https://github.com/RichardLitt/standard-readme/blob/main/spec.md) | Thứ tự và tên mục của `README.md`. |
+| [GitHub Docs - About READMEs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes) | Năm điều một README cần có. |
+| [Google documentation guide - READMEs](https://google.github.io/styleguide/docguide/READMEs.html) | Nội dung tối thiểu: trạng thái, cách dùng, liên kết tài liệu. |
+| [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) và [Semantic Versioning](https://semver.org/) | Định dạng `CHANGELOG.md` và số phiên bản. |
+| [Mitchell và cs. (2019) - Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993), [Hugging Face - Model Cards](https://huggingface.co/docs/hub/model-cards) | Mục "Tóm tắt mô hình" của README. |
+
