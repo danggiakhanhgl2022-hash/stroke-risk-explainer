@@ -1,30 +1,39 @@
-"""Giai đoạn 7c - Chưng cất vòng 3: thầy được nhìn thông tin mà trò không có (thông tin đặc quyền).
+"""Giai đoạn 7c - Chưng cất vòng 3: chưng cất ở chỗ dữ liệu ít (việc 4 của docs/06, mục 6).
 
-Hai vòng trước, thầy và trò nhìn cùng 19 đầu vào, nên thầy không biết gì hơn trò: trò tốt nhất chỉ thêm 0,0009
-AUC-PR. Lượt sàng 08b cho thấy thông tin thêm có thật, nhưng nằm ở các biến không được làm đầu vào (hậu quả của
-đột quỵ, hoàn cảnh kinh tế xã hội). Vòng này thử cách duy nhất còn lại để dùng thông tin đó mà không đưa nó vào
-biểu mẫu: thầy học trên 19 đầu vào CỘNG các biến đặc quyền, trò vẫn chỉ có 19 đầu vào và học theo điểm của thầy.
-Đây là "chưng cất tổng quát" (Lopez-Paz và cộng sự, 2016) và "chưng cất đặc trưng đặc quyền" (Xu và cộng sự,
-2020); nguồn ghi ở docs/06.
+SỬA THIẾT KẾ TRƯỚC KHI CHẠY. Bản đầu của kịch bản này (commit 8c30ab9, chưa chạy lần nào) cho thầy học thêm nhóm B
+và "mọi biến" rồi dạy trò trên toàn bộ dữ liệu. Bản đó vi phạm hai quy tắc đã có trong docs/06:
+  - quy tắc 4: thầy có biến đặc quyền đã thử ở vòng 1 trên toàn bộ dữ liệu (thầy +0,0119, trò -0,0001); chỉ được
+    thử lại khi dữ liệu ít;
+  - quy tắc 12: không chưng cất từ thầy dùng biến là hậu quả của đột quỵ (nhóm B có sức khỏe tự đánh giá, khó đi
+    lại; nhóm M có thuốc).
+Lỗi này thành quy tắc 18 trong docs/06. Bản dưới đây làm đúng điều quy tắc 4 cho phép.
 
-DỰ ĐOÁN GHI TRƯỚC: trò khó khá hơn. Trò chỉ nhìn 19 đầu vào nên thứ tốt nhất nó học được là trung bình điểm của
-thầy trong những người có cùng 19 đầu vào, và trung bình đó bằng đúng xác suất mà nhãn 0/1 đã dạy. Nhãn mềm chỉ
-giúp khi dữ liệu ít (giảm nhiễu); ở đây có 1,25 triệu hồ sơ. Vòng này chạy để kiểm dự đoán đó bằng số.
+CÂU HỎI. Một nơi triển khai (doanh nghiệp, một bang) chỉ có vài nghìn hồ sơ có nhãn của riêng mình. Họ nên:
+(a) dùng thẳng mô hình toàn quốc; (b) học mô hình riêng trên dữ liệu của mình; hay (c) học mô hình riêng có thầy là
+mô hình toàn quốc (chưng cất)? Và thầy được nhìn thêm các đầu vào hợp lệ khác (nhóm A của 08b) có dạy tốt hơn không?
+Đây là chỗ lý thuyết nói chưng cất có lợi: dữ liệu ít, nhãn nhiễu (Hinton và cộng sự 2015; Lopez-Paz và cộng sự
+2016; nguồn ở docs/06).
+
+THIẾT KẾ. Với mỗi fold theo bang k (khoảng 11 bang, 250.000 hồ sơ): "nơi triển khai" là fold k. Lấy ngẫu nhiên
+50.000 hồ sơ của fold k làm kho học của nơi đó; phần còn lại của fold k (khoảng 200.000 hồ sơ) là bộ chấm, dùng
+chung cho mọi cỡ. Từ kho học lấy các mẫu lồng nhau 2.000 ⊂ 10.000 ⊂ 50.000 hồ sơ. Lặp với 3 hạt giống.
+Thầy không bao giờ thấy fold k:
+  - thầy 19 = mô hình triển khai học trên 4 fold kia (chính là dự đoán ngoài fold của đối chứng ở 08b);
+  - thầy 19+A = LightGBM trên 19 đầu vào + 62 biến nhóm A, học trên 4 fold kia (dự đoán ngoài fold của tập "19+A"
+    ở 08c, cấu hình có AUC-PR cao hơn).
+Trò dùng đúng 19 đầu vào và tham số của mô hình triển khai, học trên mẫu của nơi triển khai, với một trong năm nhãn:
+nhãn thật; 50% hoặc 100% điểm thầy 19; 50% hoặc 100% điểm thầy 19+A.
 
 LUẬT VIẾT TRƯỚC KHI CHẠY (không sửa sau khi thấy kết quả):
-  1. Ba thầy, mỗi thầy là LightGBM trên 19 đầu vào + một nhóm biến của 08b: "A" (đầu vào hợp lệ khác), "B" (tình
-     trạng hiện tại), "all" (mọi biến đã sàng). Cấu hình cây của mỗi thầy là cấu hình có AUC-PR ngoài fold cao hơn
-     ở 08c cho đúng tập biến đó.
-  2. Nhãn mềm lồng nhau: với fold ngoài k, điểm của thầy cho hồ sơ ở fold j (j khác k) đến từ một thầy học trên các
-     fold còn lại (không có k, không có j). Không có gì của fold k chạm vào thầy hay trò.
-  3. Bảy trò, đều là đúng mô hình triển khai (19 đầu vào, cùng tham số, cùng ba ràng buộc ô nhiễm), chỉ khác nhãn
-     học: với mỗi thầy, một trò học 100% điểm thầy và một trò học 50% điểm thầy + 50% nhãn thật; thêm một trò khớp
-     logit của thầy "all" bằng sai số bình phương. Một trò thứ tám học nhãn thật qua đúng đường mã này để kiểm khung
-     (phải ra gần đối chứng).
-  4. Một trò chỉ được đề nghị thay mô hình triển khai khi qua cả ba điều kiện đã dùng từ vòng 1: chênh AUC-PR có
-     khoảng tin cậy 95% (500 lần lấy mẫu lại theo bang) nằm trên 0; thêm ít nhất 10 ca trên 10.000 người được mời;
-     O/E trong khoảng 0,97 đến 1,03. Bảy trò là bảy lần thử: một trò qua sát nút phải được lặp lại trước khi tin.
-  5. Năm 2025 không được đọc ở đây. Nếu có trò qua luật, dừng lại và hỏi người dùng trước khi chấm năm 2025.
+  1. Thước đo: AUC-PR và ROC-AUC trên bộ chấm của từng fold; báo trung bình qua 5 fold x 3 hạt giống, và chênh của
+     mỗi trò so với (a) dùng thẳng thầy 19 và (b) trò học nhãn thật cùng cỡ, kèm khoảng min-max qua 15 lần.
+  2. "Chưng cất có lợi ở cỡ n" khi trò nhãn mềm hơn trò nhãn thật cùng cỡ ở ít nhất 13 trong 15 lần.
+     "Thầy đặc quyền có lợi" khi trò của thầy 19+A hơn trò của thầy 19 (cùng tỉ lệ trộn) ở ít nhất 13 trong 15 lần.
+  3. Không thay đổi mô hình triển khai: đây là câu trả lời cho nơi triển khai có dữ liệu riêng, không phải ứng viên.
+  4. Năm 2025 không được đọc ở đây.
+
+DỰ ĐOÁN GHI TRƯỚC: dùng thẳng thầy 19 tốt nhất ở mọi cỡ (nơi triển khai ở đây cùng phân bố với phần còn lại của Hoa
+Kỳ); chưng cất giúp trò nhãn thật rõ nhất ở 2.000 hồ sơ; thầy 19+A gần như không hơn thầy 19.
 
     python scripts/07c_distill_round3.py            # cần 08b và 08c đã chạy xong
 """
@@ -36,31 +45,25 @@ import os
 import sys
 import time
 import warnings
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
 warnings.filterwarnings("ignore")
-_spec = importlib.util.spec_from_file_location("published_level", Path(__file__).with_name("08c_published_level.py"))
-p8 = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = p8
-_spec.loader.exec_module(p8)
-s8 = p8.s8
+_spec = importlib.util.spec_from_file_location("screen_variables", Path(__file__).with_name("08b_screen_variables.py"))
+s8 = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = s8
+_spec.loader.exec_module(s8)
 
 ROOT, WORK = s8.ROOT, s8.WORK
 LEVEL = ROOT / "reports" / "tables" / "round3_published_level.json"
 OUT = ROOT / "reports" / "tables" / "distill_round3.json"
-POOL, THREADS = p8.POOL, p8.THREADS
-TEACHERS = {"A": "19+A", "B": "19+B", "all": "19+all"}          # tên thầy -> tập biến của 08c
-STUDENTS = {                                                    # tên trò -> (thầy, phần điểm thầy trong nhãn, hàm mất mát)
-    "hard_labels_check": (None, 0.0, "cross_entropy"),
-    "pfd_A_100": ("A", 1.0, "cross_entropy"), "pfd_A_50": ("A", 0.5, "cross_entropy"),
-    "pfd_B_100": ("B", 1.0, "cross_entropy"), "pfd_B_50": ("B", 0.5, "cross_entropy"),
-    "pfd_all_100": ("all", 1.0, "cross_entropy"), "pfd_all_50": ("all", 0.5, "cross_entropy"),
-    "pfd_all_logit_mse": ("all", 1.0, "regression"),
-}
-MIN_EXTRA_PER_10K, OE_RANGE = 10.0, (0.97, 1.03)
+WORKERS = int(os.getenv("STROKE_ADVISOR_WORKERS") or os.cpu_count() or 4)
+SIZES = (2_000, 10_000, 50_000)
+SEEDS = (0, 1, 2)
+STUDENTS = {"nhan_that": (None, 0.0), "thay19_50": ("19", 0.5), "thay19_100": ("19", 1.0),
+            "thay19A_50": ("19+A", 0.5), "thay19A_100": ("19+A", 1.0)}
 T0 = time.time()
 
 
@@ -68,131 +71,113 @@ def say(text: str) -> None:
     print(f"[{time.time() - T0:6.0f}s] {text}", flush=True)
 
 
-def teacher_specs() -> dict[str, dict]:
-    level = json.loads(LEVEL.read_text(encoding="utf-8"))["sets"]
-    return {t: {"base": True, "columns": level[name]["columns"], "variant": level[name]["variant"],
-                "oof_auc_pr": level[name]["auc_pr"]} for t, name in TEACHERS.items()}
+def teacher_paths() -> dict[str, str]:
+    variant = json.loads(LEVEL.read_text(encoding="utf-8"))["sets"]["19+A"]["variant"]
+    return {"19": "oof_CONTROL.npy", "19+A": f"oof_SET_19+A@{variant}.npy"}
 
 
-# --- Tiến trình con ---------------------------------------------------------------------------------------------
-def fit_teacher(t: str, spec: dict, k: int, j: int, threads: int) -> tuple[str, int, int, float]:
-    """Thầy cho fold ngoài k: học trên các fold khác k và khác j, chấm fold j."""
-    path = WORK / "pred" / f"T3_{t}__{k}_{j}.npy"
-    if path.exists():
-        return t, k, j, 0.0
-    from lightgbm import LGBMClassifier
+def split(k: int, seed: int) -> tuple[dict[int, np.ndarray], np.ndarray]:
+    """Mẫu học lồng nhau theo cỡ và bộ chấm chung của fold k."""
+    fold_of = np.load(WORK / "fold_of.npy")
+    rows = np.flatnonzero(fold_of == k)
+    rng = np.random.default_rng(10_000 * (k + 1) + seed)
+    pool = rng.permutation(rows)[:max(SIZES)]
+    return {n: np.sort(pool[:n]) for n in SIZES}, np.sort(np.setdiff1d(rows, pool))
 
-    t0 = time.time()
+
+def run_one(k: int, seed: int, n: int, name: str, teachers: dict[str, str]) -> dict:
+    from lightgbm import LGBMRegressor
+    from sklearn.metrics import average_precision_score, roc_auc_score
+
     s = s8._state()
-    fold = s["fold_of"]
-    train, valid = np.flatnonzero((fold != k) & (fold != j)), np.flatnonzero(fold == j)
-    params = s["params"] if spec["variant"] == "deployed" else p8.LARGE
-    model = LGBMClassifier(random_state=s["seed"], n_jobs=threads, verbose=-1, subsample_freq=1, **params,
-                           monotone_constraints=list(s["mono"]) + [0] * len(spec["columns"]),
-                           monotone_constraints_method="advanced")
-    model.fit(p8._matrix(spec, train, k), s["y"][train])
-    pred = model.predict_proba(p8._matrix(spec, valid, k))[:, 1].astype(np.float32)
-    tmp = path.with_name(path.stem + ".tmp.npy")
-    np.save(tmp, pred)
-    tmp.rename(path)
-    return t, k, j, time.time() - t0
+    samples, test = split(k, seed)
+    train = samples[n]
+    y = np.asarray(s["y"], dtype=np.float64)
+    teacher, alpha = STUDENTS[name]
+    target = y[train]
+    if teacher:
+        target = alpha * np.load(WORK / teachers[teacher])[train].astype(np.float64) + (1 - alpha) * target
+    model = LGBMRegressor(objective="cross_entropy", random_state=s["seed"], n_jobs=1, verbose=-1, subsample_freq=1,
+                          **s["params"], monotone_constraints=list(s["mono"]), monotone_constraints_method="advanced")
+    model.fit(s["base"][k][train], target)
+    pred = model.predict(s["base"][k][test])
+    return {"fold": k, "seed": seed, "n": n, "student": name, "n_test": int(len(test)), "test_strokes": int(y[test].sum()),
+            "auc_pr": float(average_precision_score(y[test], pred)), "roc_auc": float(roc_auc_score(y[test], pred))}
 
 
-def soft_labels(t: str, k: int) -> np.ndarray:
-    """Điểm của thầy ``t`` cho mọi hồ sơ ngoài fold k (trong fold k để trống: trò của fold k không được học chúng)."""
-    s = s8._state()
-    out = np.full(len(s["y"]), np.nan, dtype=np.float64)
-    for j in range(s["K"]):
-        if j != k:
-            out[s["fold_of"] == j] = np.load(WORK / "pred" / f"T3_{t}__{k}_{j}.npy")
+def reference(k: int, seed: int, teachers: dict[str, str]) -> list[dict]:
+    """Dùng thẳng thầy trên bộ chấm của nơi triển khai (không học gì thêm)."""
+    from sklearn.metrics import average_precision_score, roc_auc_score
+
+    y = np.load(WORK / "y.npy").astype(np.float64)
+    _, test = split(k, seed)
+    out = []
+    for name, path in teachers.items():
+        score = np.load(WORK / path)[test]
+        out.append({"fold": k, "seed": seed, "n": 0, "student": f"dung_thang_thay{name.replace('+', '')}",
+                    "auc_pr": float(average_precision_score(y[test], score)), "roc_auc": float(roc_auc_score(y[test], score))})
     return out
 
 
-def fit_student(name: str, k: int, threads: int) -> tuple[str, int, float]:
-    path = WORK / "pred" / f"S3_{name}__{k}.npy"
-    if path.exists():
-        return name, k, 0.0
-    from lightgbm import LGBMRegressor
-
-    t0 = time.time()
-    s = s8._state()
-    teacher, alpha, objective = STUDENTS[name]
-    train, valid = np.flatnonzero(s["fold_of"] != k), np.flatnonzero(s["fold_of"] == k)
-    target = np.asarray(s["y"][train], dtype=np.float64)
-    if teacher:
-        target = alpha * soft_labels(teacher, k)[train] + (1 - alpha) * target
-    assert np.isfinite(target).all() and target.min() >= 0 and target.max() <= 1, (name, k)
-    if objective == "regression":                       # khớp logit của thầy bằng sai số bình phương
-        clipped = np.clip(target, 1e-6, 1 - 1e-6)
-        target = np.log(clipped / (1 - clipped))
-    model = LGBMRegressor(objective=objective, random_state=s["seed"], n_jobs=threads, verbose=-1, subsample_freq=1,
-                          **s["params"], monotone_constraints=list(s["mono"]), monotone_constraints_method="advanced")
-    model.fit(s["base"][k][train], target)
-    pred = model.predict(s["base"][k][valid])
-    if objective == "regression":
-        pred = 1 / (1 + np.exp(-pred))
-    assert pred.min() >= 0 and pred.max() <= 1, (name, k)
-    tmp = path.with_name(path.stem + ".tmp.npy")
-    np.save(tmp, pred.astype(np.float32))
-    tmp.rename(path)
-    return name, k, time.time() - t0
-
-
-# --- Tiến trình chính -----------------------------------------------------------------------------------------
 def main() -> None:
     if not LEVEL.exists():
-        raise SystemExit("Chạy scripts/08c_published_level.py trước (cần cấu hình của thầy).")
-    specs = teacher_specs()
-    meta = json.loads((WORK / "meta.json").read_text(encoding="utf-8"))
-    K, fold_of = meta["K"], np.load(WORK / "fold_of.npy")
-    for t, spec in specs.items():
-        say(f"thầy {t}: 19 + {len(spec['columns'])} biến, cấu hình {spec['variant']}, AUC-PR ngoài fold ở 08c {spec['oof_auc_pr']:.4f}")
-    # Thầy nhiều biến chạy trước: lần huấn luyện dài nhất không bị dồn về cuối.
-    tasks = [(t, specs[t], k, j, THREADS) for t in sorted(specs, key=lambda t: -len(specs[t]["columns"]))
-             for k in range(K) for j in range(K) if j != k]
-    say(f"{len(tasks)} lần huấn luyện thầy, rồi {len(STUDENTS) * K} lần huấn luyện trò; {POOL} mô hình cùng lúc x {THREADS} luồng")
-    with ProcessPoolExecutor(POOL) as pool:
-        futures = [pool.submit(fit_teacher, *task) for task in tasks]
-        for i, future in enumerate(as_completed(futures), 1):
-            t, k, j, seconds = future.result()
-            if seconds and i % 5 == 0:
-                say(f"  thầy {i}/{len(tasks)} (vừa xong {t} fold ngoài {k}, chấm fold {j}, {seconds:.0f}s)")
-        futures = [pool.submit(fit_student, name, k, THREADS) for name in STUDENTS for k in range(K)]
-        for future in as_completed(futures):
-            future.result()
+        raise SystemExit("Chạy scripts/08c_published_level.py trước (cần thầy 19+A).")
+    teachers = teacher_paths()
+    for path in teachers.values():
+        if not (WORK / path).exists():
+            raise SystemExit(f"Thiếu {WORK / path}")
+    K = json.loads((WORK / "meta.json").read_text(encoding="utf-8"))["K"]
+    jobs = [(k, seed, n, name) for n in sorted(SIZES, reverse=True) for k in range(K) for seed in SEEDS for name in STUDENTS]
+    say(f"{len(jobs)} trò ({len(SIZES)} cỡ x {K} fold x {len(SEEDS)} hạt giống x {len(STUDENTS)} loại nhãn), {WORKERS} tiến trình")
+    rows = [r for k in range(K) for seed in SEEDS for r in reference(k, seed, teachers)]
+    with ProcessPoolExecutor(WORKERS) as pool:
+        futures = [pool.submit(run_one, *job, teachers) for job in jobs]
+        rows += [f.result() for f in futures]
+    say("xong; tổng hợp")
 
-    names = []
-    for name in STUDENTS:
-        assert s8.assemble(f"S3_{name}", fold_of, K), name
-        names.append(f"S3_{name}")
-    say(f"chấm {len(names)} trò, {s8.N_BOOT} lần lấy mẫu lại theo bang...")
-    with ProcessPoolExecutor(len(names)) as pool:
-        results = {r["name"][3:]: r for r in pool.map(s8.evaluate_one, names)}
-    control = np.load(WORK / "control_rows.npy")[0]
-    for name, r in results.items():
-        r.pop("name")
-        teacher, alpha, objective = STUDENTS[name]
-        r.update(teacher=teacher, teacher_share=alpha, objective=objective)
-        r["passes_rule"] = bool(teacher and r["d_auc_pr_ci"][0] > 0 and r["extra_cases_per_10k_invited"] >= MIN_EXTRA_PER_10K
-                                and OE_RANGE[0] <= r["observed_expected"] <= OE_RANGE[1])
-    check = results["hard_labels_check"]
-    passed = [name for name, r in results.items() if r["passes_rule"]]
-    OUT.write_text(json.dumps({
-        "rule": {"ci": "KTC 95% của chênh AUC-PR nằm trên 0", "min_extra_cases_per_10k": MIN_EXTRA_PER_10K, "oe_range": OE_RANGE,
-                 "n_boot": s8.N_BOOT, "tries": len(STUDENTS) - 1},
-        "control": {"auc_pr": float(control[0]), "roc_auc": float(control[1])},
-        "teachers": {t: {"set": TEACHERS[t], "n_privileged": len(spec["columns"]), "variant": spec["variant"],
-                         "oof_auc_pr": spec["oof_auc_pr"]} for t, spec in specs.items()},
-        "students": results, "passed": passed,
-    }, ensure_ascii=False, indent=1), encoding="utf-8")
+    def key(r):
+        return r["fold"], r["seed"]
 
-    print(f"\nđối chứng: AUC-PR {control[0]:.4f}, ROC-AUC {control[1]:.4f}; kiểm khung (trò học nhãn thật): "
-          f"{check['auc_pr']:.4f} ({check['d_auc_pr']:+.4f})")
-    print(f"{'trò':20s} {'AUC-PR':>7s} {'chênh':>8s} {'KTC 95%':>20s} {'ca/10k':>7s} {'O/E':>6s}  qua luật")
-    for name, r in results.items():
-        print(f"{name:20s} {r['auc_pr']:7.4f} {r['d_auc_pr']:+8.4f} ({r['d_auc_pr_ci'][0]:+.4f}, {r['d_auc_pr_ci'][1]:+.4f}) "
-              f"{r['extra_cases_per_10k_invited']:+7.1f} {r['observed_expected']:6.3f}  {'CÓ' if r['passes_rule'] else 'không'}")
-    say(f"Trò qua luật: {', '.join(passed) if passed else 'không có'} -> {OUT}")
+    by = {(r["student"], r["n"]): {} for r in rows}
+    for r in rows:
+        by[(r["student"], r["n"])][key(r)] = r
+    ref19 = by[("dung_thang_thay19", 0)]
+    summary = []
+    for (name, n), runs in sorted(by.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        ks = sorted(runs)
+        ap = np.array([runs[x]["auc_pr"] for x in ks])
+        roc = np.array([runs[x]["roc_auc"] for x in ks])
+        vs_ref = ap - np.array([ref19[x]["auc_pr"] for x in ks])
+        row = {"student": name, "n": n, "runs": len(ks), "auc_pr": float(ap.mean()), "roc_auc": float(roc.mean()),
+               "d_vs_teacher19": float(vs_ref.mean()), "d_vs_teacher19_range": [float(vs_ref.min()), float(vs_ref.max())]}
+        if n:
+            hard = by[("nhan_that", n)]
+            vs_hard = ap - np.array([hard[x]["auc_pr"] for x in ks])
+            row.update(d_vs_hard=float(vs_hard.mean()), d_vs_hard_range=[float(vs_hard.min()), float(vs_hard.max())],
+                       wins_vs_hard=int((vs_hard > 0).sum()))
+            teacher, alpha = STUDENTS[name]
+            if teacher == "19+A":
+                twin = by[(f"thay19_{int(alpha * 100)}", n)]
+                vs_twin = ap - np.array([twin[x]["auc_pr"] for x in ks])
+                row.update(d_vs_teacher19_same_mix=float(vs_twin.mean()), wins_vs_teacher19_same_mix=int((vs_twin > 0).sum()))
+        summary.append(row)
+    verdict = {}
+    for n in SIZES:
+        verdict[str(n)] = {
+            "distillation_helps": [r["student"] for r in summary if r["n"] == n and r.get("wins_vs_hard", 0) >= 13],
+            "privileged_teacher_helps": [r["student"] for r in summary if r["n"] == n and r.get("wins_vs_teacher19_same_mix", 0) >= 13],
+        }
+    OUT.write_text(json.dumps({"design": {"sizes": SIZES, "seeds": SEEDS, "folds": K, "test": "phần còn lại của fold, chung cho mọi cỡ",
+                                          "teachers": teachers, "students": STUDENTS},
+                               "summary": summary, "verdict": verdict, "runs": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"\n{'cỡ':>7s} {'cách làm':22s} {'AUC-PR':>7s} {'ROC-AUC':>8s} {'so với dùng thẳng thầy 19':>28s} {'so với nhãn thật':>24s}")
+    for r in summary:
+        hard = (f"{r['d_vs_hard']:+.4f} ({r['wins_vs_hard']}/{r['runs']} lần hơn)" if "d_vs_hard" in r else "")
+        print(f"{r['n']:7d} {r['student']:22s} {r['auc_pr']:7.4f} {r['roc_auc']:8.4f} "
+              f"{r['d_vs_teacher19']:+.4f} ({r['d_vs_teacher19_range'][0]:+.4f}..{r['d_vs_teacher19_range'][1]:+.4f}) {hard:>24s}")
+    for n, v in verdict.items():
+        say(f"cỡ {n}: chưng cất có lợi: {v['distillation_helps'] or 'không'}; thầy đặc quyền có lợi: {v['privileged_teacher_helps'] or 'không'}")
+    say(f"-> {OUT}")
 
 
 if __name__ == "__main__":
