@@ -1,0 +1,854 @@
+{
+ "rule": {
+  "min_extra_cases_per_10k": 10.0,
+  "oe_range": [
+   0.97,
+   1.03
+  ],
+  "n_boot": 500,
+  "eligible_ratio": 0.5,
+  "ks": [
+   1,
+   2,
+   3
+  ],
+  "tries": 8,
+  "stable_if_folds_at_least": 4
+ },
+ "control": {
+  "auc_pr": 0.16616807124462357,
+  "roc_auc": 0.8102769279298102
+ },
+ "arms": {
+  "tat_ca": {
+   "ruou": [
+    "ALCDAY",
+    "AVEDRNK3",
+    "DRNK3GE5",
+    "MAXDRNKS",
+    "DRNKANY",
+    "DROCDY",
+    "_DRNKWK",
+    "_RFBING"
+   ],
+   "thuoc_la_chi_tiet": [
+    "SMOKE100",
+    "SMOKDAY2",
+    "USENOW3"
+   ],
+   "hen": [
+    "ASTHMA3",
+    "ASTHNOW",
+    "_ASTHMS1",
+    "_CASTHM1",
+    "_LTASTH1"
+   ],
+   "ung_thu": [
+    "CHCOCNC",
+    "CHCSCNC"
+   ],
+   "viem_khop": [
+    "HAVARTH",
+    "_DRDXAR"
+   ],
+   "dai_thao_duong_chi_tiet": [
+    "DIABAGE"
+   ],
+   "nhan_trac": [
+    "HTIN4",
+    "WTKG3"
+   ],
+   "co_thai": [
+    "PREGNANT"
+   ]
+  },
+  "chan_doan": {
+   "hen": [
+    "ASTHMA3",
+    "ASTHNOW",
+    "_ASTHMS1",
+    "_CASTHM1",
+    "_LTASTH1"
+   ],
+   "ung_thu": [
+    "CHCOCNC",
+    "CHCSCNC"
+   ],
+   "viem_khop": [
+    "HAVARTH",
+    "_DRDXAR"
+   ],
+   "dai_thao_duong_chi_tiet": [
+    "DIABAGE"
+   ],
+   "nhan_trac": [
+    "HTIN4",
+    "WTKG3"
+   ],
+   "co_thai": [
+    "PREGNANT"
+   ]
+  }
+ },
+ "dropped": {
+  "LASTSMK2": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.2659, '2021': 0.1178, '2023': 0.1171})",
+  "STOPSMK2": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.1333, '2021': 0.0542, '2023': 0.0472})",
+  "ECIGNOW": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0, '2021': 0.9477, '2023': 0.9509})",
+  "CURECIG": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0, '2021': 1.0, '2023': 1.0})",
+  "LCSFIRST": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.104, '2021': 0.0285, '2023': 0.0196})",
+  "LCSLAST": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.1008, '2021': 0.0275, '2023': 0.0155})",
+  "LCSNUMCG": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.1007, '2021': 0.0275, '2023': 0.0188})",
+  "MENTCIGS": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0, '2021': 0.0, '2023': 0.0596})",
+  "CNCRAGE": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0021, '2021': 0.0222, '2023': 0.038})",
+  "CNCRDIFF": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0021, '2021': 0.0225, '2023': 0.0392})",
+  "CNCRTYP": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0021, '2021': 0.0222, '2023': 0.038})",
+  "DIABTYPE": "không được sàng ở 08b (độ phủ dưới 2%)",
+  "DIABEYE": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0603, '2021': 0.0497, '2023': 0.0})",
+  "FEETSORE": "không được sàng ở 08b (độ phủ dưới 2%)",
+  "TOLDHEPC": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0909, '2021': 0.0245, '2023': 0.0})",
+  "HAVEHEPB": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0908, '2021': 0.0244, '2023': 0.0})",
+  "COVIDPO1": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.0, '2021': 0.0, '2023': 0.9267})",
+  "PAMIN": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.6693, '2021': 0.0, '2023': 0.7223})",
+  "PAVIGM": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.6757, '2021': 0.0, '2023': 0.7323})",
+  "_PA150R": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "_PA3002": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "_PA300R": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "_PACAT": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "_PAINDX": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "_PAREC": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "_PASTAE": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "_PASTRNG": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "STRENGTH": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.9356, '2021': 0.0, '2023': 1.0})",
+  "STRFREQ_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.9127, '2021': 0.0, '2023': 0.969})",
+  "FC601_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 0.0, '2023': 1.0})",
+  "FRUTDA2_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.9082, '2021': 0.9014, '2023': 0.0})",
+  "FTJUDA2_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.9094, '2021': 0.9002, '2023': 0.0})",
+  "GRENDA1_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.9083, '2021': 0.9007, '2023': 0.0})",
+  "FRNCHDA_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.9083, '2021': 0.8992, '2023': 0.0})",
+  "POTADA1_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.9007, '2021': 0.8911, '2023': 0.0})",
+  "VEGEDA2_": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.898, '2021': 0.891, '2023': 0.0})",
+  "_FRUTSU1": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.8954, '2021': 0.8857, '2023': 0.0})",
+  "_VEGESU1": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 0.875, '2021': 0.8658, '2023': 0.0})",
+  "_FRTLT1A": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 1.0, '2023': 0.0})",
+  "_VEGLT1A": "không hỏi đủ ba năm (độ phủ theo năm {'2019': 1.0, '2021': 1.0, '2023': 0.0})"
+ },
+ "selection": [
+  {
+   "arm": "tat_ca",
+   "fold": 4,
+   "gain_by_family": {
+    "ruou": 54746.42313504219,
+    "thuoc_la_chi_tiet": 16380.96212720871,
+    "hen": 14802.107165813446,
+    "ung_thu": 14862.94363451004,
+    "viem_khop": 59110.08463430405,
+    "dai_thao_duong_chi_tiet": 34687.15416765213,
+    "nhan_trac": 20761.770832538605,
+    "co_thai": 2020.1475336551666
+   },
+   "ranking": [
+    "viem_khop",
+    "ruou",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "thuoc_la_chi_tiet",
+    "ung_thu",
+    "hen",
+    "co_thai"
+   ],
+   "seconds": 60
+  },
+  {
+   "arm": "tat_ca",
+   "fold": 1,
+   "gain_by_family": {
+    "ruou": 55701.97868561745,
+    "thuoc_la_chi_tiet": 17344.898554325104,
+    "hen": 14416.14739727974,
+    "ung_thu": 18604.402349472046,
+    "viem_khop": 58689.986177921295,
+    "dai_thao_duong_chi_tiet": 34065.77877211571,
+    "nhan_trac": 22357.48288679123,
+    "co_thai": 2226.231140613556
+   },
+   "ranking": [
+    "viem_khop",
+    "ruou",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "ung_thu",
+    "thuoc_la_chi_tiet",
+    "hen",
+    "co_thai"
+   ],
+   "seconds": 60
+  },
+  {
+   "arm": "tat_ca",
+   "fold": 2,
+   "gain_by_family": {
+    "ruou": 56019.29660654068,
+    "thuoc_la_chi_tiet": 19444.75202178955,
+    "hen": 15872.044005393982,
+    "ung_thu": 15423.774158000946,
+    "viem_khop": 67239.11799430847,
+    "dai_thao_duong_chi_tiet": 34162.469289541245,
+    "nhan_trac": 21111.06310582161,
+    "co_thai": 1691.1653218269348
+   },
+   "ranking": [
+    "viem_khop",
+    "ruou",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "thuoc_la_chi_tiet",
+    "hen",
+    "ung_thu",
+    "co_thai"
+   ],
+   "seconds": 61
+  },
+  {
+   "arm": "tat_ca",
+   "fold": 3,
+   "gain_by_family": {
+    "ruou": 59664.38531279564,
+    "thuoc_la_chi_tiet": 17747.20102095604,
+    "hen": 14928.720138311386,
+    "ung_thu": 16874.334674358368,
+    "viem_khop": 61917.37949538231,
+    "dai_thao_duong_chi_tiet": 39171.84947991371,
+    "nhan_trac": 21745.88043475151,
+    "co_thai": 1648.6948456764221
+   },
+   "ranking": [
+    "viem_khop",
+    "ruou",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "thuoc_la_chi_tiet",
+    "ung_thu",
+    "hen",
+    "co_thai"
+   ],
+   "seconds": 61
+  },
+  {
+   "arm": "tat_ca",
+   "fold": 0,
+   "gain_by_family": {
+    "ruou": 60654.13124489784,
+    "thuoc_la_chi_tiet": 20217.685987234116,
+    "hen": 14653.711070299149,
+    "ung_thu": 16307.314178228378,
+    "viem_khop": 65689.05507016182,
+    "dai_thao_duong_chi_tiet": 41553.73790502548,
+    "nhan_trac": 22388.49579501152,
+    "co_thai": 1966.6128225326538
+   },
+   "ranking": [
+    "viem_khop",
+    "ruou",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "thuoc_la_chi_tiet",
+    "ung_thu",
+    "hen",
+    "co_thai"
+   ],
+   "seconds": 63
+  },
+  {
+   "arm": "chan_doan",
+   "fold": 1,
+   "gain_by_family": {
+    "hen": 15066.199033498764,
+    "ung_thu": 18564.206528902054,
+    "viem_khop": 58415.772341012955,
+    "dai_thao_duong_chi_tiet": 34002.473460674286,
+    "nhan_trac": 25026.217495918274,
+    "co_thai": 2484.400603055954
+   },
+   "ranking": [
+    "viem_khop",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "ung_thu",
+    "hen",
+    "co_thai"
+   ],
+   "seconds": 64
+  },
+  {
+   "arm": "chan_doan",
+   "fold": 0,
+   "gain_by_family": {
+    "hen": 15699.373965978622,
+    "ung_thu": 16965.920993566513,
+    "viem_khop": 65041.25638151169,
+    "dai_thao_duong_chi_tiet": 44204.49857926369,
+    "nhan_trac": 24857.028932094574,
+    "co_thai": 1592.4491488933563
+   },
+   "ranking": [
+    "viem_khop",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "ung_thu",
+    "hen",
+    "co_thai"
+   ],
+   "seconds": 64
+  },
+  {
+   "arm": "chan_doan",
+   "fold": 3,
+   "gain_by_family": {
+    "hen": 15616.285039424896,
+    "ung_thu": 17157.845591068268,
+    "viem_khop": 61523.97325539589,
+    "dai_thao_duong_chi_tiet": 39373.13168501854,
+    "nhan_trac": 24931.53429389,
+    "co_thai": 1742.9862773418427
+   },
+   "ranking": [
+    "viem_khop",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "ung_thu",
+    "hen",
+    "co_thai"
+   ],
+   "seconds": 64
+  },
+  {
+   "arm": "chan_doan",
+   "fold": 2,
+   "gain_by_family": {
+    "hen": 16774.46723341942,
+    "ung_thu": 15970.544349908829,
+    "viem_khop": 64836.166294813156,
+    "dai_thao_duong_chi_tiet": 35517.769037246704,
+    "nhan_trac": 22955.5598218441,
+    "co_thai": 1535.043276309967
+   },
+   "ranking": [
+    "viem_khop",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "hen",
+    "ung_thu",
+    "co_thai"
+   ],
+   "seconds": 64
+  },
+  {
+   "arm": "chan_doan",
+   "fold": 4,
+   "gain_by_family": {
+    "hen": 16031.228460073471,
+    "ung_thu": 15227.989121437073,
+    "viem_khop": 59444.35225915909,
+    "dai_thao_duong_chi_tiet": 31847.17070913315,
+    "nhan_trac": 23677.014023542404,
+    "co_thai": 1618.9295873641968
+   },
+   "ranking": [
+    "viem_khop",
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "hen",
+    "ung_thu",
+    "co_thai"
+   ],
+   "seconds": 64
+  }
+ ],
+ "candidates": {
+  "R4_tat_ca_K1": {
+   "name": "R4_tat_ca_K1",
+   "auc_pr": 0.16665206772024796,
+   "roc_auc": 0.8114646528405375,
+   "d_auc_pr": 0.0004839964756243875,
+   "d_auc_pr_ci": [
+    0.00020020695325534757,
+    0.0007662567404552164
+   ],
+   "d_roc_auc": 0.0011877249107272725,
+   "d_roc_auc_ci": [
+    0.0009317322776492887,
+    0.001435036332079634
+   ],
+   "extra_cases_per_10k_invited": 3.5210295214161444,
+   "extra_cases_ci": [
+    1.5143054169531942,
+    5.367658632225089
+   ],
+   "observed_expected": 0.9933315319782567,
+   "arm": "tat_ca",
+   "K": 1,
+   "chosen_by_fold": [
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 21,
+   "passes_rule": false,
+   "stable": true
+  },
+  "R4_tat_ca_K2": {
+   "name": "R4_tat_ca_K2",
+   "auc_pr": 0.1681987557134781,
+   "roc_auc": 0.813560361765879,
+   "d_auc_pr": 0.0020306844688545156,
+   "d_auc_pr_ci": [
+    0.0015676508292140005,
+    0.0025259930819631882
+   ],
+   "d_roc_auc": 0.003283433836068772,
+   "d_roc_auc_ci": [
+    0.0029063147082394407,
+    0.0037221808720100833
+   ],
+   "extra_cases_per_10k_invited": 6.926992718603003,
+   "extra_cases_ci": [
+    4.7145572622162994,
+    9.12982128734872
+   ],
+   "observed_expected": 0.9925843176284007,
+   "arm": "tat_ca",
+   "K": 2,
+   "chosen_by_fold": [
+    [
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "ruou",
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "ruou",
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 29,
+   "passes_rule": false,
+   "stable": true
+  },
+  "R4_tat_ca_K3": {
+   "name": "R4_tat_ca_K3",
+   "auc_pr": 0.16912985660787866,
+   "roc_auc": 0.8139392366997091,
+   "d_auc_pr": 0.0029617853632550872,
+   "d_auc_pr_ci": [
+    0.00233328997625099,
+    0.00360033844671189
+   ],
+   "d_roc_auc": 0.0036623087698989254,
+   "d_roc_auc_ci": [
+    0.003280333270400726,
+    0.004097447774536464
+   ],
+   "extra_cases_per_10k_invited": 6.834939659219574,
+   "extra_cases_ci": [
+    4.616838047476382,
+    9.088909619243132
+   ],
+   "observed_expected": 0.9911835384148808,
+   "arm": "tat_ca",
+   "K": 3,
+   "chosen_by_fold": [
+    [
+     "dai_thao_duong_chi_tiet",
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "ruou",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "ruou",
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "dai_thao_duong_chi_tiet",
+    "ruou",
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 30,
+   "passes_rule": false,
+   "stable": true
+  },
+  "R4_tat_ca_K8": {
+   "name": "R4_tat_ca_K8",
+   "auc_pr": 0.17172058835263648,
+   "roc_auc": 0.815498993014568,
+   "d_auc_pr": 0.005552517108012911,
+   "d_auc_pr_ci": [
+    0.004739945602035516,
+    0.006252471464108813
+   ],
+   "d_roc_auc": 0.005222065084757754,
+   "d_roc_auc_ci": [
+    0.004692968820948953,
+    0.005754415903135348
+   ],
+   "extra_cases_per_10k_invited": 9.895703883718577,
+   "extra_cases_ci": [
+    7.658801430542302,
+    12.390999850266251
+   ],
+   "observed_expected": 0.9927684404125158,
+   "arm": "tat_ca",
+   "K": 8,
+   "chosen_by_fold": [
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ruou",
+     "thuoc_la_chi_tiet",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ruou",
+     "thuoc_la_chi_tiet",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ruou",
+     "thuoc_la_chi_tiet",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ruou",
+     "thuoc_la_chi_tiet",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ruou",
+     "thuoc_la_chi_tiet",
+     "ung_thu",
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "co_thai",
+    "dai_thao_duong_chi_tiet",
+    "hen",
+    "nhan_trac",
+    "ruou",
+    "thuoc_la_chi_tiet",
+    "ung_thu",
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 43,
+   "passes_rule": false,
+   "stable": true
+  },
+  "R4_chan_doan_K1": {
+   "name": "R4_chan_doan_K1",
+   "auc_pr": 0.16665206772024796,
+   "roc_auc": 0.8114646528405375,
+   "d_auc_pr": 0.0004839964756243875,
+   "d_auc_pr_ci": [
+    0.00020020695325534757,
+    0.0007662567404552164
+   ],
+   "d_roc_auc": 0.0011877249107272725,
+   "d_roc_auc_ci": [
+    0.0009317322776492887,
+    0.001435036332079634
+   ],
+   "extra_cases_per_10k_invited": 3.5210295214161444,
+   "extra_cases_ci": [
+    1.5143054169531942,
+    5.367658632225089
+   ],
+   "observed_expected": 0.9933315319782567,
+   "arm": "chan_doan",
+   "K": 1,
+   "chosen_by_fold": [
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ],
+    [
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 21,
+   "passes_rule": false,
+   "stable": true
+  },
+  "R4_chan_doan_K2": {
+   "name": "R4_chan_doan_K2",
+   "auc_pr": 0.16736360328069044,
+   "roc_auc": 0.8117519297239366,
+   "d_auc_pr": 0.0011955320360668709,
+   "d_auc_pr_ci": [
+    0.0006691161506423571,
+    0.0017642941873641943
+   ],
+   "d_roc_auc": 0.001475001794126407,
+   "d_roc_auc_ci": [
+    0.0011944448198466047,
+    0.0017408968255855305
+   ],
+   "extra_cases_per_10k_invited": 2.6235121924277154,
+   "extra_cases_ci": [
+    0.7802065584308014,
+    4.405474552698545
+   ],
+   "observed_expected": 0.993072296977535,
+   "arm": "chan_doan",
+   "K": 2,
+   "chosen_by_fold": [
+    [
+     "dai_thao_duong_chi_tiet",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "dai_thao_duong_chi_tiet",
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 22,
+   "passes_rule": false,
+   "stable": true
+  },
+  "R4_chan_doan_K3": {
+   "name": "R4_chan_doan_K3",
+   "auc_pr": 0.16791606393162592,
+   "roc_auc": 0.8121247579249536,
+   "d_auc_pr": 0.0017479926870023477,
+   "d_auc_pr_ci": [
+    0.0010881630743925612,
+    0.0024706704215333893
+   ],
+   "d_roc_auc": 0.0018478299951434352,
+   "d_roc_auc_ci": [
+    0.0014821220290694992,
+    0.0021866428084117984
+   ],
+   "extra_cases_per_10k_invited": 3.267883608111716,
+   "extra_cases_ci": [
+    1.158634543271261,
+    5.503587905607138
+   ],
+   "observed_expected": 0.9937841374868657,
+   "arm": "chan_doan",
+   "K": 3,
+   "chosen_by_fold": [
+    [
+     "dai_thao_duong_chi_tiet",
+     "nhan_trac",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "nhan_trac",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "nhan_trac",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "nhan_trac",
+     "viem_khop"
+    ],
+    [
+     "dai_thao_duong_chi_tiet",
+     "nhan_trac",
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "dai_thao_duong_chi_tiet",
+    "nhan_trac",
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 24,
+   "passes_rule": false,
+   "stable": true
+  },
+  "R4_chan_doan_K6": {
+   "name": "R4_chan_doan_K6",
+   "auc_pr": 0.16999654006358164,
+   "roc_auc": 0.8134776577596795,
+   "d_auc_pr": 0.0038284688189580696,
+   "d_auc_pr_ci": [
+    0.0030971250062352016,
+    0.004565723753101597
+   ],
+   "d_roc_auc": 0.0032007298298692977,
+   "d_roc_auc_ci": [
+    0.002777379229886359,
+    0.0036073173405683917
+   ],
+   "extra_cases_per_10k_invited": 5.4081172387764305,
+   "extra_cases_ci": [
+    3.004130576904871,
+    7.64085603270334
+   ],
+   "observed_expected": 0.9932639159612736,
+   "arm": "chan_doan",
+   "K": 6,
+   "chosen_by_fold": [
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ung_thu",
+     "viem_khop"
+    ],
+    [
+     "co_thai",
+     "dai_thao_duong_chi_tiet",
+     "hen",
+     "nhan_trac",
+     "ung_thu",
+     "viem_khop"
+    ]
+   ],
+   "modal_set": [
+    "co_thai",
+    "dai_thao_duong_chi_tiet",
+    "hen",
+    "nhan_trac",
+    "ung_thu",
+    "viem_khop"
+   ],
+   "folds_with_modal_set": 5,
+   "n_columns": 32,
+   "passes_rule": false,
+   "stable": true
+  }
+ },
+ "proposal": null
+}

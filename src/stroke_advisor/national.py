@@ -1,9 +1,10 @@
 """Dựng bộ BRFSS toàn quốc (LLCP 2019/2021/2023/2025) với đúng các đặc trưng của lược đồ 2.0.
 
 Khác bộ SMART (chỉ vùng đô thị, môi trường gắn theo vùng đô thị): bộ toàn quốc có nông thôn và mọi bang, nhưng tệp
-công khai không có mã vùng đô thị, nên 5 số đo môi trường được gắn ở cấp BANG (trung bình các trạm của bang trong
-3 năm liền trước khảo sát). Cột ``cbsa`` trong bộ này chứa mã FIPS của bang: đó là đơn vị chia fold khi kiểm định
-chéo (không phải CBSA). Đọc từng năm, xoá tệp XPT giải nén ngay sau khi đọc để giữ RAM và ổ đĩa nhẹ.
+công khai không có mã vùng đô thị, nên 5 số đo môi trường được gắn ở cấp BANG, trong 3 năm liền trước khảo
+sát: PM2.5, ozone, NO2 và nhiệt độ là trung bình các trạm của bang; tỉ lệ ngày AQI trên 100 là trung bình các vùng
+CBSA của bang (vùng trải nhiều bang tính cho bang ghi đầu tiên). Cột ``cbsa`` trong bộ này chứa mã FIPS của bang:
+đó là đơn vị chia fold khi kiểm định chéo (không phải CBSA). Đọc từng năm, xoá tệp XPT giải nén ngay sau khi đọc để giữ RAM và ổ đĩa nhẹ.
 
     python scripts/01b_build_national.py   -> data/processed/national.parquet
 """

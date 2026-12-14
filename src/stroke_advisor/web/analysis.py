@@ -271,9 +271,17 @@ def _calibration_row(label: str, block: dict[str, Any] | None) -> dict[str, Any]
     }
 
 
+def _area_words(meta: dict[str, Any]) -> tuple[str, str]:
+    """(đơn vị chia fold khi đếm, đơn vị trong câu) theo bộ dữ liệu của engine: "bang" hay "vùng đô thị" (SMART cũ)."""
+    from ..training import area_words   # nạp muộn: chỉ cần khi dựng trang bằng chứng
+
+    return area_words(meta)
+
+
 def _data_facts(meta: dict[str, Any]) -> list[tuple[str, str]]:
     """(mục, nội dung) về dữ liệu mô hình đã học và dữ liệu dùng để kiểm định; mục nào metadata không ghi thì bỏ."""
     facts: list[tuple[str, str]] = []
+    areas, _ = _area_words(meta)
     if meta.get("data_source"):
         facts.append(("Nguồn dữ liệu", str(meta["data_source"])))
     if meta.get("dev_years") and meta.get("n_train"):
@@ -282,7 +290,7 @@ def _data_facts(meta: dict[str, Any]) -> list[tuple[str, str]]:
         if meta.get("train_strokes") is not None:
             text += f", trong đó {_count(meta['train_strokes'])} người từng được chẩn đoán đột quỵ"
         if meta.get("n_areas_train"):
-            text += f"; thuộc {_count(meta['n_areas_train'])} vùng đô thị"
+            text += f"; thuộc {_count(meta['n_areas_train'])} {areas}"
         facts.append(("Dữ liệu để học", text))
     elif meta.get("n_train"):
         facts.append(("Dữ liệu để học", f"{_count(meta['n_train'])} hồ sơ"))
@@ -293,7 +301,7 @@ def _data_facts(meta: dict[str, Any]) -> list[tuple[str, str]]:
         if meta.get("test_strokes") is not None:
             text += f", trong đó {_count(meta['test_strokes'])} người từng được chẩn đoán đột quỵ"
         if meta.get("n_areas_test"):
-            text += f"; thuộc {_count(meta['n_areas_test'])} vùng đô thị"
+            text += f"; thuộc {_count(meta['n_areas_test'])} {areas}"
         facts.append(("Dữ liệu để kiểm định ngoài", text))
     if meta.get("model_label"):
         facts.append(("Mô hình đang dùng", f"{meta['model_label']}, lập ngày {meta.get('trained_on', 'không ghi')}"))
@@ -313,13 +321,15 @@ def _external(meta: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _cross_validation(meta: dict[str, Any]) -> dict[str, Any] | None:
-    """Kiểm định chéo theo nhóm vùng đô thị trên dữ liệu phát triển: mỗi lượt thử trên các vùng chưa từng thấy."""
+    """Kiểm định chéo theo bang (bộ SMART cũ: vùng đô thị): mỗi lượt thử trên những bang mô hình chưa từng thấy."""
     cv = meta.get("cv")
     if not cv:
         return None
     folds = meta.get("cv_folds") or []
+    areas, area = _area_words(meta)
     return {
         "n_folds": len(folds), "n_areas_text": _count(meta.get("n_areas_train")) if meta.get("n_areas_train") else "",
+        "areas": areas, "area": area,
         "rows": [{"key": key, "label": label, "mean_text": vi_number(cv[f"{key}_mean"], 3),
                   "std_text": vi_number(cv[f"{key}_std"], 3)} for key, label, _ in _METRICS if f"{key}_mean" in cv],
         "folds": [{"fold": int(fold["fold"]) + 1, "n_text": _count(fold["n"]), "strokes_text": _count(fold["strokes"]),
@@ -515,7 +525,7 @@ def _evidence(engine: PredictionEngine) -> dict[str, Any]:
     Khoá: ``effect`` (một đoạn lời thường), ``data`` [(mục, nội dung)], ``screening``/``high`` (hiệu quả tại hai
     ngưỡng trên dữ liệu kiểm định ngoài), ``bands``, ``ages``, ``priority`` và ``gains`` (mời bao nhiêu phần danh
     sách thì tìm ra bao nhiêu phần số ca), ``external`` (chỉ số kèm khoảng tin cậy), ``cv`` (kiểm định chéo theo
-    vùng đô thị), ``calibration``, ``comparison`` và ``selection`` (so sánh mô hình, luật chọn), ``published``.
+    bang), ``calibration``, ``comparison`` và ``selection`` (so sánh mô hình, luật chọn), ``published``.
     """
     meta = engine.metadata
     year = meta.get("test_year")
@@ -546,7 +556,7 @@ def _evidence(engine: PredictionEngine) -> dict[str, Any]:
               "lift_text": vi_number(group["cumulative_lift"], 1)} for group in meta.get("gains", [])]
     suffix = f" (năm {year})" if year else ""
     calibration = [row for row in (
-        _calibration_row("Kiểm định chéo theo vùng đô thị", meta.get("cv_calibration")),
+        _calibration_row(f"Kiểm định chéo theo {_area_words(meta)[1]}", meta.get("cv_calibration")),
         _calibration_row(f"Kiểm định ngoài{suffix}", meta.get("test_calibration"))) if row]
     return {
         "effect": content.plain_effect(meta).get("detail", ""),
@@ -631,7 +641,7 @@ def _next_steps(data: dict[str, Any]) -> list[str]:
         steps.append(f"Vấn đề gặp nhiều nhất là {top['label'][0].lower()}{top['label'][1:]}: {top['n']} người "
                      f"({pct(top['share'], 0)}). {top['advice']}")
     if data["environment"]["any_outside"]:
-        steps.append("Một số số đo môi trường nằm ngoài khoảng phần mềm đã học (các vùng đô thị Hoa Kỳ): với những "
+        steps.append("Một số số đo môi trường nằm ngoài khoảng phần mềm đã học (các bang Hoa Kỳ): với những "
                      "người này con số kém tin cậy hơn, nên dựa nhiều hơn vào bệnh nền và lối sống khi xếp ưu tiên.")
     if data["errors"]:
         steps.append(f"Bổ sung thông tin cho {data['errors']} dòng chưa chấm được rồi chấm lại để không sót người.")

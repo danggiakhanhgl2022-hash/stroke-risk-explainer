@@ -25,7 +25,7 @@ except ImportError:  # pragma: no cover
 pytest.importorskip("PIL")
 from PIL import Image  # noqa: E402
 
-from stroke_advisor import agent, config  # noqa: E402
+from stroke_advisor import agent, config, tracing  # noqa: E402
 from stroke_advisor import record_reader as rr  # noqa: E402
 
 TODAY = date(2026, 12, 8)
@@ -280,6 +280,81 @@ def test_refusals_cut_off_answers_and_wrong_documents_become_plain_messages(serv
     server.queue(reply(answer(legibility="unreadable", age=("70", "70 tuổi"))))
     reading = rr.read_record([photo()], client=server.client(), today=TODAY)
     assert reading.values() == {"age": 70} and "chụp lại" in reading.legibility_note.lower()
+
+
+@pytest.fixture
+def traces(monkeypatch, tmp_path):
+    """Bật ghi vết vào thư mục tạm (conftest tắt vết cho cả bộ kiểm thử)."""
+    monkeypatch.setenv("STROKE_ADVISOR_TRACE", "1")
+    monkeypatch.setenv("STROKE_ADVISOR_TRACE_DIR", str(tmp_path))
+    return tmp_path
+
+
+def _ends(directory) -> list[dict]:
+    return [event for event in tracing.read_events(directory, days=1) if event["event"] == "turn_end"]
+
+
+def test_the_trace_records_what_the_reader_actually_returned(server, traces):
+    # Trước 14/12/2026 vết ghi "answered" ngay khi API trả lời, trước khi câu trả lời được kiểm: lời từ chối, câu trả
+    # lời bị cắt hay ảnh không phải bệnh án đều đến người dùng thành lỗi nhưng được đếm là trả lời được.
+    cases = [
+        (reply(answer(), stop_reason="refusal"), "refused", None),
+        (reply(answer(), stop_reason="max_tokens"), "cut_off", None),
+        (reply("đây không phải JSON"), "bad_format", None),
+        (reply("[1, 2]"), "bad_format", None),
+        (reply(answer(document="other")), "unusable", "not_record"),
+        (reply(answer(legibility="unreadable")), "unusable", "unreadable"),
+    ]
+    for response, _, _ in cases:
+        server.queue(response)
+        with pytest.raises(rr.ReaderError):
+            rr.read_record([photo()], client=server.client(), today=TODAY)
+    server.queue(reply(answer(age=("70", "70 tuổi"))))
+    rr.read_record([photo()], client=server.client(), today=TODAY)
+
+    ends = _ends(traces)
+    assert [(end["outcome"], end.get("reason")) for end in ends] == [
+        *[(outcome, reason) for _, outcome, reason in cases], ("answered", None)]
+    assert [end["committed"] for end in ends] == [False] * len(cases) + [True]
+    assert all(end["requests"] == 1 and end["input_tokens"] == 2000 for end in ends)
+    summary = tracing.summarize(tracing.read_events(traces, days=1))
+    assert summary["answered_share"] == pytest.approx(1 / 7) and summary["outcomes"]["unusable"] == 2
+
+
+def test_a_request_retried_without_the_fallback_parameter_is_counted_twice(server, traces):
+    server.queue((400, "fallbacks: Extra inputs are not permitted"), reply(answer(age=("40", "40t"))))
+    rr.read_record([photo()], client=server.client(), today=TODAY)
+    events = list(tracing.read_events(traces, days=1))
+    call = next(event for event in events if event["event"] == "llm_call")
+    assert call["retried_without_fallbacks"] is True and len(server.requests) == 2
+    assert _ends(traces)[0]["requests"] == 2 and _ends(traces)[0]["outcome"] == "answered"
+
+    server.queue((400, "messages.0.content.0.image: Could not process image"), (400, "van loi"))
+    with pytest.raises(rr.ReaderError):
+        rr.read_record([photo()], client=server.client(), today=TODAY)
+    assert _ends(traces)[-1]["outcome"] == "error" and _ends(traces)[-1]["requests"] == 2
+
+
+def test_the_image_limit_is_checked_before_any_call_and_leaves_no_trace(server, traces):
+    # docs/07 mục 2: giới hạn số ảnh nằm riêng ở record_reader, chặn trước khi gọi API và không ghi sự kiện limit.
+    with pytest.raises(rr.ReaderError, match=f"tối đa {rr.MAX_IMAGES} ảnh"):
+        rr.read_record([photo()] * (rr.MAX_IMAGES + 1), client=server.client(), today=TODAY)
+    assert server.requests == [] and list(tracing.read_events(traces, days=1)) == []
+
+
+def test_the_event_table_names_every_field_a_reader_trace_writes(server, traces):
+    from test_tracing import undocumented_fields   # cùng cách đọc bảng sự kiện của docs/07 với trợ lý trò chuyện
+
+    server.queue(reply(answer(age=("70", "70 tuổi"))), reply(answer(document="other")),
+                 (400, "messages.0.content.0.image: Could not process image"), (400, "van loi"))
+    rr.read_record([photo()], client=server.client(), today=TODAY)
+    for _ in range(2):
+        with pytest.raises(rr.ReaderError):
+            rr.read_record([photo()], client=server.client(), today=TODAY)
+    events = list(tracing.read_events(traces, days=1))
+    assert [end["outcome"] for end in _ends(traces)] == ["answered", "unusable", "error"]
+    assert "pages" in events[0] and "reason" in _ends(traces)[1] and "status" in _ends(traces)[2]
+    assert undocumented_fields(events) == {}
 
 
 def test_when_the_fallback_model_takes_over_only_its_text_counts(server):

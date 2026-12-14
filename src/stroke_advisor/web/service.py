@@ -65,8 +65,9 @@ SCORE_MEANING = (
     "tự ưu tiên mời khám; nó không phải chẩn đoán và không thay cho đánh giá của bác sĩ."
 )
 DATA_ORIGIN = (
-    "Phần mềm học từ khảo sát sức khỏe người trưởng thành ở các vùng đô thị Hoa Kỳ (CDC BRFSS, ghép với số đo "
-    "không khí của EPA) và chưa được kiểm định trên dữ liệu người Việt Nam."
+    "Phần mềm học từ khảo sát sức khỏe người trưởng thành ở các bang và vùng lãnh thổ Hoa Kỳ (dữ liệu toàn quốc "
+    "của CDC BRFSS, ghép với số đo không khí trung bình của từng bang từ EPA) và chưa được kiểm định trên dữ liệu "
+    "người Việt Nam."
 )
 
 # Tên cột thường gặp cho mã và họ tên trong tệp của doanh nghiệp (so khớp không dấu, không phân biệt hoa thường).
@@ -828,12 +829,13 @@ def profile_notes(profile: Mapping[str, Any], out_of_range: tuple[str, ...] = ()
              if isinstance(profile.get(name), float) and math.isnan(profile[name])]
     if blank:
         notes.append("Số đo môi trường bỏ trống (" + ", ".join(blank) + "): phần mềm tạm dùng mức ở giữa của dữ liệu "
-                     "đã học (các vùng đô thị Hoa Kỳ).")
+                     "đã học (các bang Hoa Kỳ).")
     if out_of_range:
         labels = ", ".join(FEATURES[name].label for name in out_of_range)
         note = f"Nằm ngoài khoảng phần mềm đã học: {labels}; kết quả kém tin cậy hơn."
         if any(name in ENVIRONMENT_FEATURES for name in out_of_range):
-            note += " Phần mềm học từ các vùng đô thị Hoa Kỳ, nơi không khí sạch hơn nhiều thành phố châu Á."
+            note += (" Phần mềm học từ số đo trung bình của các bang Hoa Kỳ, nơi không khí sạch hơn nhiều thành phố "
+                     "châu Á.")
         notes.append(note)
     return notes
 

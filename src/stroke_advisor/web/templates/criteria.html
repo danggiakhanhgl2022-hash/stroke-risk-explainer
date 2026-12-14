@@ -314,8 +314,8 @@
   {% endif %}
 
   {% if ev['cv'] %}
-  <h3>Kiểm định chéo theo vùng đô thị</h3>
-  <p class="small muted">Dữ liệu để học được chia {{ ev['cv']['n_folds'] or 'nhiều' }} phần theo vùng đô thị{% if ev['cv']['n_areas_text'] %} ({{ ev['cv']['n_areas_text'] }} vùng){% endif %}: mỗi lượt, mô hình học trên các vùng còn lại và được chấm trên những vùng nó chưa từng thấy.</p>
+  <h3>Kiểm định chéo theo {{ ev['cv']['area'] }}</h3>
+  <p class="small muted">Dữ liệu để học được chia {{ ev['cv']['n_folds'] or 'nhiều' }} phần theo {{ ev['cv']['area'] }}{% if ev['cv']['n_areas_text'] %} ({{ ev['cv']['n_areas_text'] }} {{ ev['cv']['areas'] }}){% endif %}: mỗi lượt, mô hình học trên các {{ ev['cv']['area'] }} còn lại và được chấm trên những {{ ev['cv']['area'] }} nó chưa từng thấy.</p>
   <div class="table-wrap">
     <table class="table">
       <thead><tr><th>Chỉ số</th><th class="col-num">Trung bình các lượt</th><th class="col-num">Độ lệch chuẩn</th></tr></thead>

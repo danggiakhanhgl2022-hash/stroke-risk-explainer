@@ -79,7 +79,11 @@ def test_tool_schema_describes_environment_factors_as_measurements_of_a_place():
     for name in ENVIRONMENT_FEATURES:
         assert properties[name]["type"] == "number"
         assert "số đo của khu vực, không phải của riêng người này" in properties[name]["description"]
-    assert "4,6–11,1 µg/m³" in properties["pm25"]["description"]       # khoảng mô hình đã học (đô thị Hoa Kỳ)
+    assert "3,1–10,6 µg/m³" in properties["pm25"]["description"]       # khoảng mô hình đã học (các bang Hoa Kỳ)
+    # Khoảng đã học là phân vị 0,5-99,5 (BMI: tới 70), không phải mọi giá trị có trong dữ liệu: không nói "chỉ có".
+    for name in ("pm25", "temperature", "bmi"):
+        description = properties[name]["description"]
+        assert "Khoảng mô hình có đủ dữ liệu để học" in description and "chỉ có" not in description
     for name in ENVIRONMENT_FEATURES:                                  # ozone, nhiệt độ: biến bối cảnh
         assert ("Biến bối cảnh" in properties[name]["description"]) == (name in guidelines.PROXY_FEATURES)
     assert "'Unknown' = chưa có thông tin, không phải 'Không'" in properties["high_cholesterol"]["description"]
@@ -178,7 +182,7 @@ def test_air_quality_advice_is_exposure_reduction_given_once():
     polluted = SAMPLE_PROFILES["Nam 76 tuổi, từng nhồi máu cơ tim, đái tháo đường, vùng ô nhiễm"]
     air = [line for line in agent.suggested_actions(polluted) if "AQI" in line]
     assert len(air) == 1                                               # PM2.5 và NO2 chung một lời khuyên
-    assert air[0].startswith("**Bụi mịn PM2.5 (10,8 µg/m³), Khí NO2 (17,0 ppb):**")
+    assert air[0].startswith("**Bụi mịn PM2.5 (10,4 µg/m³), Khí NO2 (13,0 ppb):**")
     assert "khẩu trang" in air[0] and "máy lọc không khí" in air[0] and "chuyển" not in air[0]
 
     everything = " ".join(agent.suggested_actions({**polluted, "ozone": 51.0, "temperature": 27.0}))

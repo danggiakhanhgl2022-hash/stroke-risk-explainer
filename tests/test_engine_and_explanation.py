@@ -117,7 +117,7 @@ def test_unknown_measurements_are_handled_by_the_pipeline(engine, profile):
 
 def test_out_of_range_inputs_are_flagged(engine, profile):
     assert all(engine.assess(sample).out_of_range == () for sample in SAMPLE_PROFILES.values())
-    # Không khí bẩn hơn mọi vùng đô thị Hoa Kỳ trong dữ liệu huấn luyện (PM2.5 cao nhất khoảng 11 µg/m³).
+    # Không khí bẩn hơn mọi bang Hoa Kỳ trong dữ liệu huấn luyện (PM2.5 tới 10,6 µg/m³, nhiệt độ tới 23,2 °C).
     polluted = engine.assess({**profile, "pm25": 30.0, "temperature": 35.0})
     assert set(polluted.out_of_range) == {"pm25", "temperature"}
 

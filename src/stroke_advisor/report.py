@@ -56,13 +56,13 @@ TIME_FRAME_NOTE = (
 )
 _DEV_YEARS = f"{min(config.DEV_YEARS)}–{max(config.DEV_YEARS)}"
 LIMITATIONS = (
-    f"Mô hình học từ khảo sát BRFSS {_DEV_YEARS} của CDC trên người trưởng thành ở Hoa Kỳ, ghép với số đo chất "
-    "lượng không khí của EPA tại các vùng đô thị Hoa Kỳ. Mô hình chưa được kiểm định trên dữ liệu Việt Nam và "
-    "chưa được thẩm định lâm sàng.",
+    f"Mô hình học từ khảo sát BRFSS toàn quốc {_DEV_YEARS} của CDC trên người trưởng thành ở các bang và vùng lãnh "
+    "thổ Hoa Kỳ, ghép với số đo chất lượng không khí trung bình của từng bang từ EPA. Mô hình chưa được kiểm định "
+    "trên dữ liệu Việt Nam và chưa được thẩm định lâm sàng.",
     f"Dùng {len(FEATURE_NAMES)} thông tin: {len(INDIVIDUAL_FEATURES)} thông tin cá nhân theo lời tự khai (không có "
     f"trị số huyết áp, mỡ máu, rung nhĩ hay tiền sử gia đình) và {len(ENVIRONMENT_FEATURES)} số đo môi trường là "
     "trung bình của cả vùng, không phải mức phơi nhiễm của riêng từng người.",
-    "Số đo môi trường ở Việt Nam thường vượt khoảng mô hình đã học từ các vùng đô thị Hoa Kỳ (ví dụ bụi mịn PM2.5 "
+    "Số đo môi trường ở Việt Nam thường vượt khoảng mô hình đã học từ các bang Hoa Kỳ (ví dụ bụi mịn PM2.5 "
     f"{vi_number(FEATURES['pm25'].train_min, 1)}–{vi_number(FEATURES['pm25'].train_max, 1)} µg/m³); khi đó mô hình "
     "coi giá trị như ở mép khoảng và kết quả kém tin cậy hơn.",
     "Tác động của từng yếu tố mô tả cách mô hình tính ra con số, không chứng minh quan hệ nhân quả.",

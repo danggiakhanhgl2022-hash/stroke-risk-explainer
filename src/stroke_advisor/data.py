@@ -1,11 +1,13 @@
 """Giai đoạn 0 - Nạp và chia dữ liệu.
 
-Bộ dữ liệu ``data/processed/dataset.parquet`` do :mod:`stroke_advisor.sources` dựng từ hai nguồn công khai:
-khảo sát CDC SMART BRFSS (hồ sơ cá nhân) và mạng quan trắc EPA AQS (môi trường của vùng đô thị nơi người đó
-sống). Cách chia dữ liệu trả lời đúng hai câu hỏi mà một doanh nghiệp sẽ hỏi trước khi dùng mô hình:
+Bộ dữ liệu đang dùng ``data/processed/national.parquet`` (``config.DATASET_PATH``) do :mod:`stroke_advisor.national`
+dựng từ hai nguồn công khai: dữ liệu toàn quốc hằng năm của khảo sát CDC BRFSS (hồ sơ cá nhân, mọi bang và vùng
+lãnh thổ) và mạng quan trắc EPA AQS (môi trường trung bình của bang nơi người đó sống). Bộ SMART cũ theo vùng đô thị
+(``config.SMART_DATASET_PATH``) do :mod:`stroke_advisor.sources` dựng. Cách chia dữ liệu trả lời đúng hai câu hỏi
+mà một doanh nghiệp sẽ hỏi trước khi dùng mô hình:
 
-* **Dùng được ở nơi khác không?** Kiểm định chéo chia fold theo *vùng đô thị* (GroupKFold): mỗi fold chấm điểm
-  trên những vùng mô hình chưa từng thấy, nên yếu tố môi trường không thể "nhớ mặt" từng thành phố.
+* **Dùng được ở nơi khác không?** Kiểm định chéo chia fold theo *bang* (GroupKFold; cột ``cbsa`` chứa mã bang):
+  mỗi fold chấm điểm trên những bang mô hình chưa từng thấy, nên yếu tố môi trường không thể "nhớ mặt" từng bang.
 * **Dùng được cho năm sau không?** Toàn bộ khảo sát năm 2025 được cất riêng: không mô hình nào học trên nó, luật
   chọn mô hình và hai ngưỡng không đọc nó. Nó được chấm cho mọi ứng viên để đối chiếu và làm mốc hiển thị (xem
   ``training.LADDER_AMENDMENT`` về một lần sửa luật làm sau khi đã in kết quả năm này).
@@ -27,9 +29,7 @@ def load_dataset(path: Path | str = config.DATASET_PATH) -> pd.DataFrame:
     """Bộ dữ liệu đã ghép (mọi năm). Cột ``x_*`` chỉ dùng cho phân tích độ nhạy và kiểm tra công bằng."""
     path = Path(path)
     if not path.exists():
-        raise FileNotFoundError(
-            f"Chưa có {path}. Chạy: python scripts/00_download_data.py rồi python scripts/01_build_dataset.py"
-        )
+        raise FileNotFoundError(f"Chưa có {path}. {config.BUILD_DATASET_HINT}")
     return pd.read_parquet(path)
 
 
@@ -49,7 +49,7 @@ def quality_report(frame: pd.DataFrame) -> pd.DataFrame:
 
 @dataclass(frozen=True)
 class Split:
-    """Một phần dữ liệu: đặc trưng đúng lược đồ, nhãn, nhóm (vùng đô thị), năm và các cột phụ."""
+    """Một phần dữ liệu: đặc trưng đúng lược đồ, nhãn, nhóm (bang), năm và các cột phụ."""
 
     X: pd.DataFrame
     y: pd.Series

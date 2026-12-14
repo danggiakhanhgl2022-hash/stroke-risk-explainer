@@ -1,4 +1,4 @@
-# Chỉ gửi vào Docker những gì web cần: pyproject.toml, README.md, src/ và models/ (mô hình đã huấn luyện).
+# Chỉ gửi vào Docker những gì web cần: pyproject.toml, README.md, hai tệp giấy phép, src/ và models/ (mô hình đã huấn luyện).
 .git
 .venv
 **/__pycache__

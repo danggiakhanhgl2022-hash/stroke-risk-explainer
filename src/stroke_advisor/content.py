@@ -184,7 +184,8 @@ def business_effect(meta: dict[str, Any]) -> str:
         f"Cái giá: cứ khoảng {vi_number(facts.flagged_per_stroke, 0)} người được mời mới có 1 người thật sự từng đột "
         "quỵ - chấp nhận mời dư để không bỏ sót. "
         f"Với độ tin cậy 95%, tỉ lệ ca được tìm ra nằm trong khoảng {ci_text(facts.recall_ci)}. "
-        "Dữ liệu huấn luyện là khảo sát người trưởng thành ở các vùng đô thị Hoa Kỳ, chưa kiểm định trên người Việt "
+        "Dữ liệu huấn luyện là khảo sát người trưởng thành ở các bang và vùng lãnh thổ Hoa Kỳ (BRFSS toàn quốc), "
+        "chưa kiểm định trên người Việt "
         "Nam: cần bác sĩ thẩm định trước khi dùng chính thức."
     )
 
@@ -242,13 +243,18 @@ def population_note(meta: dict[str, Any], population: str) -> str:
 # (nhóm, [(tên nguồn, đường dẫn, dùng vào việc gì)])
 SOURCES: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Dữ liệu", [
-        ("CDC - SMART: BRFSS City and County Data (2019, 2021, 2023, 2025)",
-         "https://www.cdc.gov/brfss/smart/Smart_data.htm",
-         "Hồ sơ sức khỏe của hơn 810.000 người trưởng thành tại các vùng đô thị Hoa Kỳ; phần mềm học từ ba năm đầu "
-         "và được thử lại trên toàn bộ năm 2025."),
+        ("CDC - BRFSS Annual Survey Data, tệp LLCP toàn quốc (2019, 2021, 2023, 2025)",
+         "https://www.cdc.gov/brfss/annual_data/annual_data.htm",
+         "Hồ sơ sức khỏe tự khai của người trưởng thành ở các bang và vùng lãnh thổ Hoa Kỳ, cả thành thị và nông "
+         "thôn; phần mềm học từ 2019, 2021, 2023 (1.249.085 hồ sơ) và được thử lại trên toàn bộ năm 2025."),
         ("US EPA - AirData (Air Quality System), 2016-2024",
          "https://aqs.epa.gov/aqsweb/airdata/download_files.html",
-         "Bụi mịn PM2.5, ozone, NO2, nhiệt độ và số ngày AQI xấu của từng vùng đô thị, trung bình 3 năm trước khảo sát."),
+         "Bụi mịn PM2.5, ozone, NO2, nhiệt độ và số ngày AQI xấu, gắn theo bang nơi người trả lời sống, trung bình "
+         "3 năm trước khảo sát."),
+        ("CDC - SMART: BRFSS City and County Data (2019, 2021, 2023, 2025)",
+         "https://www.cdc.gov/brfss/smart/Smart_data.htm",
+         "Lịch sử: dữ liệu của mô hình dùng trước ngày 09/12/2026 (khoảng 810.000 hồ sơ ở các vùng đô thị Hoa Kỳ). "
+         "Mô hình đang triển khai không học từ bộ này."),
     ]),
     ("Khuyến cáo y khoa dùng để đối chiếu", [
         ("AHA/ASA 2024 - Guideline for the Primary Prevention of Stroke",
@@ -288,6 +294,6 @@ SOURCES: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("Ribeiro và cs. (2018) - Anchors, AAAI", "https://doi.org/10.1609/aaai.v32i1.11491",
          "Phương pháp độc lập thứ hai: luật NẾU-THÌ giữ nguyên quyết định sàng lọc."),
         ("Collins và cs. (2024) - TRIPOD+AI, BMJ", "https://www.bmj.com/content/385/bmj-2023-078378",
-         "Chuẩn báo cáo mô hình dự đoán lâm sàng; thẻ mô hình viết theo chuẩn này."),
+         "Chuẩn báo cáo mô hình dự đoán lâm sàng; dùng để tham khảo khi viết thẻ mô hình, chưa đối chiếu từng mục."),
     ]),
 ]

@@ -84,9 +84,9 @@ tin về mô hình. Đó là nguồn sự thật duy nhất về người này.
 Con số nghĩa là gì - hãy giữ đúng mỗi khi diễn giải:
 
 - Mô hình ước tính xác suất một người có hồ sơ như vậy đã từng được bác sĩ cho biết mình bị đột quỵ. Nó học \
-từ một khảo sát cắt ngang ở người trưởng thành tại các vùng đô thị Hoa Kỳ (CDC BRFSS, ghép với số đo không khí \
-của EPA), nên con số là tỉ lệ người từng bị đột quỵ trong những người có hồ sơ tương tự, không phải xác suất \
-người này sẽ bị đột quỵ.
+từ một khảo sát cắt ngang ở người trưởng thành tại các bang và vùng lãnh thổ Hoa Kỳ, cả thành thị và nông thôn \
+(dữ liệu toàn quốc hằng năm của CDC BRFSS, ghép với số đo không khí trung bình của từng bang từ EPA), nên con số là \
+tỉ lệ người từng bị đột quỵ trong những người có hồ sơ tương tự, không phải xác suất người này sẽ bị đột quỵ.
 - Vì vậy đây là điểm sàng lọc để xếp ưu tiên mời khám: không phải chẩn đoán, không phải dự báo, và không gắn \
 với khoảng thời gian nào. Đừng nói "nguy cơ 10 năm" hay "trong X năm tới". Điểm cao không có nghĩa là người \
 này đã hoặc sẽ bị đột quỵ; điểm thấp không có nghĩa là an toàn. Trên màn hình con số được gọi là "nguy cơ ước \
@@ -117,9 +117,9 @@ lưu ý đều phải được nói lại với người dùng bằng lời dễ
   + unreachable: kịch bản không thể xảy ra ngoài đời (chẩn đoán đã có không mất đi, tuổi không giảm, người từng \
 hút không thể thành chưa bao giờ hút). Nói rõ con số chỉ để so sánh với một người khác, không phải điều người \
 này đạt được, và đừng trình bày nó như hiệu quả của điều trị.
-  + out_of_range: giá trị nằm ngoài khoảng dữ liệu mô hình đã học, ví dụ PM2.5 trên khoảng 11 µg/m³, vì mô hình \
-học từ các vùng đô thị Hoa Kỳ, nơi không khí sạch hơn nhiều thành phố châu Á. Nói rõ ở vùng đó ước tính kém tin \
-cậy và mô hình có thể không phản ứng; đó là giới hạn của mô hình, không phải bằng chứng rằng mức đó vô hại.
+  + out_of_range: giá trị nằm ngoài khoảng dữ liệu mô hình đã học, ví dụ PM2.5 trên 10,6 µg/m³, vì mô hình học \
+từ số đo trung bình của các bang Hoa Kỳ, nơi không khí sạch hơn nhiều thành phố châu Á. Nói rõ ở vùng đó ước tính \
+kém tin cậy và mô hình có thể không phản ứng; đó là giới hạn của mô hình, không phải bằng chứng rằng mức đó vô hại.
   + against_guideline: mô phỏng đi ngược khuyến cáo y khoa (ví dụ con số nhích lên sau khi bỏ thuốc lá hoặc \
 giảm cân). Nói thẳng đó là đặc thù của bộ dữ liệu và người dùng nên tin khuyến cáo y khoa hơn mô hình.
   + no_response: mô hình không phản ứng dù y văn có kỳ vọng (ví dụ mọi tuổi từ 80 trở lên được coi như nhau). \
@@ -195,7 +195,9 @@ def _tool_properties() -> dict[str, Any]:
                 "type": "number",
                 "minimum": feature.minimum,
                 "maximum": feature.maximum,
-                "description": f"{feature.label} ({feature.unit}){where}. Dữ liệu huấn luyện chỉ có "
+                # Khoảng đã học là khoảng mô hình có đủ dữ liệu (biến môi trường: phân vị 0,5-99,5), không phải
+                # giá trị nhỏ nhất và lớn nhất của dữ liệu huấn luyện.
+                "description": f"{feature.label} ({feature.unit}){where}. Khoảng mô hình có đủ dữ liệu để học: "
                                f"{_training_range(name)}; ngoài khoảng đó ước tính kém tin cậy.{note}",
             }
         elif name in BINARY_FEATURES:
@@ -244,39 +246,69 @@ SIMULATE_TOOL: dict[str, Any] = {
 }
 
 
-def _int_setting(name: str, default: int) -> int:
+def _int_setting(name: str, default: int) -> int | None:
+    """Số nguyên của một thiết lập (mặc định nếu không đặt); None, kèm cảnh báo, nếu giá trị không phải số nguyên."""
+    raw = config.setting(name, str(default)).strip()
     try:
-        return int(config.setting(name, str(default)))
+        return int(raw)
     except ValueError:
-        return default
+        logger.warning("Thiết lập %s=%r không phải số nguyên.", name, raw)
+        return None
+
+
+SESSION_TOKENS_INVALID = -1   # trần token đặt sai trong .env: đóng an toàn, phiên không gọi API lần nào
 
 
 @dataclass(frozen=True)
 class ToolPolicy:
     """Giới hạn của trợ lý trong một lượt hỏi và trong cả phiên - một nơi duy nhất để siết hay nới.
 
-    Mọi giới hạn bị chạm đều để lại sự kiện ``limit`` trong vết (``tracing``), nên biết được giới hạn nào đang
-    chặn người dùng thật và giới hạn nào chưa bao giờ được dùng tới.
+    Mọi giới hạn ở đây khi bị chạm đều để lại sự kiện ``limit`` trong vết (``tracing``), nên biết được giới hạn nào
+    đang chặn người dùng thật và giới hạn nào chưa bao giờ được dùng tới.
     """
 
     allowed_tools: tuple[str, ...] = ("simulate_risk",)   # công cụ được đưa cho mô hình; tên khác bị từ chối
     max_rounds: int = MAX_TOOL_ROUNDS                     # số lượt gọi API có công cụ trong một câu hỏi
     max_calls_per_turn: int = 12                          # tổng số lần chạy công cụ trong một câu hỏi
     max_changes_per_call: int = 8                         # số yếu tố đổi trong một kịch bản
-    max_session_tokens: int = 0                           # trần token (vào + ra) của cả phiên; 0 = không đặt trần
+    # Trần token của cả phiên: mọi token vào (kể cả phần đọc lại và ghi vào bộ nhớ đệm) cộng token ra, kiểm trước
+    # mỗi lần gọi API. 0 = không đặt trần; số âm = chặn mọi lần gọi (SESSION_TOKENS_INVALID).
+    max_session_tokens: int = 0
 
     @classmethod
     def from_settings(cls) -> "ToolPolicy":
-        """Giới hạn theo ``.env``: STROKE_ADVISOR_MAX_TOOL_CALLS, STROKE_ADVISOR_MAX_CHANGES, STROKE_ADVISOR_SESSION_TOKENS."""
-        return cls(max_calls_per_turn=max(1, _int_setting("STROKE_ADVISOR_MAX_TOOL_CALLS", cls.max_calls_per_turn)),
-                   max_changes_per_call=max(1, _int_setting("STROKE_ADVISOR_MAX_CHANGES", cls.max_changes_per_call)),
-                   max_session_tokens=max(0, _int_setting("STROKE_ADVISOR_SESSION_TOKENS", cls.max_session_tokens)))
+        """Giới hạn theo ``.env``: STROKE_ADVISOR_MAX_TOOL_CALLS, STROKE_ADVISOR_MAX_CHANGES, STROKE_ADVISOR_SESSION_TOKENS.
+
+        Giá trị đặt sai không bao giờ làm mất giới hạn: hai giới hạn đầu không phải số nguyên thì trở về mặc định, nhỏ
+        hơn 1 thì thành 1 (vẫn là một trần); còn trần token - mặc định là không đặt - thì chuyển sang chặn hẳn, vì
+        người đặt nó muốn có trần mà ứng dụng không biết trần bao nhiêu. Mọi trường hợp đều có cảnh báo qua logging.
+        """
+        def at_least_one(name: str, default: int) -> int:
+            value = _int_setting(name, default)
+            if value is None:
+                return default
+            if value < 1:
+                logger.warning("Thiết lập %s=%d nhỏ hơn 1; dùng 1.", name, value)
+                return 1
+            return value
+
+        tokens = _int_setting("STROKE_ADVISOR_SESSION_TOKENS", cls.max_session_tokens)
+        if tokens is None or tokens < 0:
+            logger.warning("STROKE_ADVISOR_SESSION_TOKENS phải là số nguyên từ 0 trở lên (0 = không đặt trần); "
+                           "trợ lý sẽ không gọi API cho tới khi sửa.")
+            tokens = SESSION_TOKENS_INVALID
+        return cls(max_calls_per_turn=at_least_one("STROKE_ADVISOR_MAX_TOOL_CALLS", cls.max_calls_per_turn),
+                   max_changes_per_call=at_least_one("STROKE_ADVISOR_MAX_CHANGES", cls.max_changes_per_call),
+                   max_session_tokens=tokens)
 
 
 # Sổ công cụ: mọi công cụ mô hình có thể được trao. Thêm công cụ mới ở đây, bật nó qua ToolPolicy.allowed_tools
 # và thêm nhánh xử lý trong StrokeAdvisor._check_and_run.
 TOOLS: list[dict[str, Any]] = [SIMULATE_TOOL]
 TOOL_NAMES = tuple(tool["name"] for tool in TOOLS)
+# Các loại từ chối mà lời báo lỗi chỉ gồm chữ của ứng dụng. Hai loại còn lại (unknown_tool, invalid_profile) lặp lại
+# tên công cụ hoặc giá trị do mô hình gửi, nên lời báo lỗi của chúng chỉ vào vết khi bật ghi nội dung.
+_FIXED_REFUSALS = frozenset({"not_allowed", "bad_input", "limit"})
 
 
 @dataclass(frozen=True)
@@ -362,10 +394,13 @@ _CUT_OFF = (f"Câu trả lời bị cắt giữa chừng trước khi hoàn tấ
             "thành các câu hỏi ngắn hơn.")
 _NO_ANSWER = (f"Trợ lý không đưa ra câu trả lời cho câu hỏi này. {_NOT_SAVED}; bạn hãy hỏi lại hoặc diễn đạt "
               "khác đi.")
-_ROUND_LIMIT = (f"Đã đạt giới hạn {MAX_TOOL_ROUNDS} lượt mô phỏng cho một câu hỏi mà chưa có câu trả lời. "
-                f"{_NOT_SAVED}; bạn hãy hỏi lại với ít kịch bản hơn.")
+# Mẫu: số lượt lấy từ ToolPolicy.max_rounds của phiên, không phải từ hằng số mặc định.
+_ROUND_LIMIT = ("Đã đạt giới hạn {rounds} lượt mô phỏng cho một câu hỏi mà chưa có câu trả lời. " + _NOT_SAVED
+                + "; bạn hãy hỏi lại với ít kịch bản hơn.")
 _BUDGET = ("Phiên trò chuyện này đã dùng hết hạn mức token được đặt cho một phiên. Hãy bắt đầu một cuộc trò "
            "chuyện mới để hỏi tiếp.")
+_BUDGET_INVALID = ("Trợ lý không gọi API vì hạn mức token của phiên (STROKE_ADVISOR_SESSION_TOKENS trong tệp .env) "
+                   "đặt không hợp lệ. Hãy sửa thành một số nguyên (0 = không đặt hạn mức) rồi khởi động lại.")
 _TRUNCATED = ("max_tokens", "model_context_window_exceeded")
 
 
@@ -441,8 +476,9 @@ def _data_description(meta: Mapping[str, Any]) -> str:
         train.append(f"{pct(meta['prevalence'])} {_LABEL_MEANING}")
     test = f" ({vi_number(meta['n_test'], 0)} hồ sơ)" if meta.get("n_test") else ""
     return (
-        "Khảo sát cắt ngang CDC BRFSS ở người trưởng thành tại các vùng đô thị Hoa Kỳ, ghép với số đo không khí "
-        "và nhiệt độ của EPA theo vùng (trung bình 3 năm trước khảo sát). Mô hình học từ các năm "
+        "Khảo sát cắt ngang CDC BRFSS (dữ liệu toàn quốc hằng năm) ở người trưởng thành tại các bang và vùng lãnh "
+        "thổ Hoa Kỳ, ghép với số đo không khí và nhiệt độ trung bình của từng bang từ EPA AQS (trung bình 3 năm "
+        "trước khảo sát). Mô hình học từ các năm "
         f"{years}{' (' + ', '.join(train) + ')' if train else ''} và được kiểm định ngoài trên năm "
         f"{meta.get('test_year') or config.TEST_YEAR}{test}."
     )
@@ -452,11 +488,11 @@ def _limitations() -> str:
     limits = [
         f"Nhãn là {_LABEL_MEANING} (tự khai), không phải sẽ đột quỵ trong N năm tới: mô hình xếp hạng mức độ giống "
         "với người từng đột quỵ, dùng để ưu tiên khám tầm soát chứ không để chẩn đoán.",
-        "Dữ liệu là người trưởng thành ở các vùng đô thị Hoa Kỳ: chưa kiểm định trên dữ liệu người Việt Nam và "
-        "chưa thẩm định lâm sàng.",
+        "Dữ liệu là người trưởng thành ở các bang và vùng lãnh thổ Hoa Kỳ: chưa kiểm định trên dữ liệu người Việt "
+        "Nam và chưa thẩm định lâm sàng.",
         "Dữ liệu cắt ngang: các mối liên hệ không chứng minh nhân quả.",
-        "Số đo môi trường là của vùng đô thị, không phải phơi nhiễm cá nhân; nồng độ bụi mịn ở nhiều thành phố "
-        "châu Á nằm ngoài khoảng mô hình đã học.",
+        "Số đo môi trường là của cả vùng (mô hình học từ số đo trung bình của từng bang), không phải phơi nhiễm cá "
+        "nhân; nồng độ bụi mịn ở nhiều thành phố châu Á nằm ngoài khoảng mô hình đã học.",
     ]
     limits += [f"{FEATURES[name].label}: {_cap_note(name)}." for name in FEATURES if _cap_note(name)]
     return " ".join(limits)
@@ -758,6 +794,7 @@ class StrokeAdvisor:
         self._turn = 0                                # số thứ tự của lần ask() mới nhất
         self.messages: list[dict[str, Any]] = []      # lịch sử gửi cho API: chỉ gồm các lượt đã trọn vẹn
         self.usage: dict[str, int] = {"requests": 0, **dict.fromkeys(_USAGE_FIELDS, 0)}
+        self._requests_sent = 0                       # số yêu cầu đã gửi, kể cả yêu cầu bị API từ chối
         self.models_used: list[str] = []              # mô hình thực sự đã trả lời (có thể là mô hình dự phòng)
 
     @property
@@ -781,6 +818,7 @@ class StrokeAdvisor:
         if fallbacks:
             # Nếu mô hình chính từ chối vì chính sách, API tự chuyển sang mô hình dự phòng.
             kwargs.update(betas=[FALLBACK_BETA], fallbacks="default")
+        self._requests_sent += 1    # mọi yêu cầu gửi đi, kể cả yêu cầu bị API từ chối (đếm vào vết)
         return self.client.beta.messages.stream(**kwargs)
 
     def _stream_round(self, messages: list[dict[str, Any]], allow_tools: bool = True,
@@ -795,6 +833,7 @@ class StrokeAdvisor:
         import anthropic
 
         watch = tracing.Stopwatch()
+        retried = False
         with contextlib.ExitStack() as stack:
             with_fallbacks = self.fallbacks
             try:
@@ -806,13 +845,16 @@ class StrokeAdvisor:
                     stream = stack.enter_context(self._open_stream(messages, False, allow_tools))
                 except anthropic.BadRequestError:
                     raise rejected from None       # tham số dự phòng không phải nguyên nhân
-                self.fallbacks, with_fallbacks = False, False
+                self.fallbacks, with_fallbacks, retried = False, False, True
                 self.fallback_rejection = getattr(rejected, "api_message", None) or str(rejected)
                 logger.warning("API không nhận tham số mô hình dự phòng; đã gọi lại không kèm: %s",
                                self.fallback_rejection)
             self._fallbacks_accepted = self._fallbacks_accepted or with_fallbacks
             yield from stream.text_stream
             message = stream.get_final_message()
+            # Thông điệp ghép từ luồng không mang mã yêu cầu (``_request_id`` chỉ có ở lời gọi không theo luồng);
+            # SDK để mã đó ở chính đối tượng luồng, đọc từ tiêu đề ``request-id`` của phản hồi.
+            request_id = getattr(stream, "request_id", None) or getattr(message, "_request_id", None)
         self._record(message)
         if trace_id:
             usage = getattr(message, "usage", None)
@@ -820,9 +862,10 @@ class StrokeAdvisor:
             self.tracer.emit(
                 "llm_call", trace_id, round=round_number, ms=watch.ms(), model_requested=self.model,
                 model=getattr(message, "model", None), stop_reason=getattr(message, "stop_reason", None),
-                request_id=getattr(message, "_request_id", None), tools_offered=allow_tools,
+                request_id=request_id if isinstance(request_id, str) else None, tools_offered=allow_tools,
                 tool_uses=sum(getattr(block, "type", "") == "tool_use" for block in content),
                 fallback_used=any(getattr(block, "type", "") == "fallback" for block in content),
+                retried_without_fallbacks=retried,
                 **{name: int(getattr(usage, name, 0) or 0) for name in _USAGE_FIELDS})
         return message
 
@@ -845,17 +888,22 @@ class StrokeAdvisor:
         watch = tracing.Stopwatch()
         event = self._check_and_run(block.name, arguments, trace_id, call_number)
         if trace_id:
+            # Tên công cụ, tên yếu tố và giá trị đều do mô hình viết, mà mô hình có cả hồ sơ trong ngữ cảnh. Khi
+            # không bật ghi nội dung, vết chỉ giữ những chuỗi thuộc danh sách của ứng dụng; phần còn lại chỉ đếm.
             changes = arguments.get("changes")
+            keys = sorted(map(str, changes)) if isinstance(changes, dict) else None
             fields: dict[str, Any] = {
-                "tool": block.name, "call": call_number, "ms": watch.ms(), "is_error": event.is_error,
+                "tool": block.name if block.name in TOOL_NAMES else "(không có trong danh sách)",
+                "call": call_number, "ms": watch.ms(), "is_error": event.is_error,
                 "error_kind": event.error_kind or None,
-                "changed": sorted(map(str, changes)) if isinstance(changes, dict) else None,
+                "changed": None if keys is None else [key for key in keys if key in FEATURES],
+                "unknown_changes": None if keys is None else sum(key not in FEATURES for key in keys),
                 "caution_kinds": event.result.get("caution_kinds"),
             }
-            if event.is_error:      # lời từ chối do ứng dụng soạn, không chứa dữ liệu hồ sơ ngoài tên yếu tố
+            if event.is_error and event.error_kind in _FIXED_REFUSALS:   # lời từ chối không lặp lại chữ của mô hình
                 fields["error"] = str(event.result.get("error", ""))[:300]
             if self.tracer.content:
-                fields.update(arguments=arguments, result=event.result)
+                fields.update(tool=block.name, changed=keys, arguments=arguments, result=event.result)
             self.tracer.emit("tool_call", trace_id, **fields)
         return event
 
@@ -907,8 +955,8 @@ class StrokeAdvisor:
             history = list(self.messages)
 
         trace_id = self.last_trace_id = tracing.new_id("tr")
-        watch, before = tracing.Stopwatch(), dict(self.usage)
-        end: dict[str, Any] = {"outcome": "abandoned", "committed": False}
+        watch, before, sent_before = tracing.Stopwatch(), dict(self.usage), self._requests_sent
+        end: dict[str, Any] = {"outcome": None, "committed": False}   # _turn_events điền kết cục trước lời báo cuối
         start: dict[str, Any] = {"kind": "chat", "session_id": self.session_id, "turn": turn, "model": self.model,
                                  "effort": self.effort, "history_messages": len(history),
                                  "question_chars": len(question)}
@@ -916,27 +964,41 @@ class StrokeAdvisor:
             start["question"] = question
         self.tracer.emit("turn_start", trace_id, **start)
         try:
-            spent = self.usage["input_tokens"] + self.usage["output_tokens"]
-            if self.policy.max_session_tokens and spent >= self.policy.max_session_tokens:
-                self.tracer.emit("limit", trace_id, limit="max_session_tokens", spent=spent)
-                end["outcome"] = "budget_exceeded"
-                yield Notice(_BUDGET, dropped=True)
-                return
-            end["outcome"], end["committed"] = yield from self._turn_events(question, turn, history, trace_id)
-        except GeneratorExit:
-            end["outcome"] = "abandoned"
-            raise
+            yield from self._turn_events(question, turn, history, trace_id, end)
         except Exception as error:
-            end.update(outcome="error", error=type(error).__name__, status=getattr(error, "status_code", None),
-                       request_id=getattr(error, "request_id", None))
+            if end["outcome"] is None:
+                end.update(outcome="error", error=type(error).__name__, status=getattr(error, "status_code", None),
+                           request_id=getattr(error, "request_id", None))
             raise
         finally:
-            self.tracer.emit("turn_end", trace_id, ms=watch.ms(), **end,
-                             **{name: self.usage[name] - before[name] for name in self.usage})
+            # Chưa có kết cục mà lượt đã dừng: người gọi bỏ dở (GeneratorExit). Người gọi dừng đọc ngay ở lời báo cuối
+            # thì kết cục đã định từ trước và được giữ nguyên.
+            if end["outcome"] is None:
+                end["outcome"] = "abandoned"
+            used = {name: self.usage[name] - before[name] for name in _USAGE_FIELDS}
+            self.tracer.emit("turn_end", trace_id, ms=watch.ms(), **end, **used,
+                             requests=self._requests_sent - sent_before)
 
-    def _turn_events(self, question: str, turn: int, history: list[dict[str, Any]],
-                     trace_id: str) -> Iterator[str | ToolEvent]:
-        """Thân của một lượt hỏi-đáp; trả về (kết cục theo ``tracing.OUTCOMES``, đã ghi vào lịch sử hay chưa)."""
+    def _session_over_budget(self) -> int | None:
+        """Số token phiên đã dùng nếu đã chạm trần ``ToolPolicy.max_session_tokens``, không thì None.
+
+        Tính mọi token vào - cả phần đọc lại và ghi vào bộ nhớ đệm, vốn không nằm trong ``input_tokens`` - cộng token ra.
+        Trần âm (thiết lập sai) nghĩa là luôn chặn.
+        """
+        cap = self.policy.max_session_tokens
+        spent = sum(self.usage[name] for name in _USAGE_FIELDS)
+        return spent if cap and spent >= cap else None
+
+    def _turn_events(self, question: str, turn: int, history: list[dict[str, Any]], trace_id: str,
+                     end: dict[str, Any]) -> Iterator[str | ToolEvent]:
+        """Thân của một lượt hỏi-đáp.
+
+        Kết cục (theo ``tracing.OUTCOMES``) và việc đã ghi vào lịch sử hay chưa được đặt vào ``end`` *trước* lời báo
+        cuối cùng, nên người gọi dừng đọc ngay ở lời báo đó thì vết vẫn ghi đúng kết cục.
+        """
+        def finish(outcome: str, committed: bool = False) -> None:
+            end.update(outcome=outcome, committed=committed)
+
         content: list[dict[str, Any]] = []
         if not history:
             content.append({"type": "text", "text": self._context})
@@ -945,7 +1007,23 @@ class StrokeAdvisor:
 
         tool_count = 0
         for round_number in range(self.policy.max_rounds + 1):
+            # Trần token được kiểm trước *mỗi* lần gọi API, không chỉ ở đầu câu hỏi: một câu hỏi nhiều lượt mô phỏng
+            # cũng không vượt trần quá một lần gọi.
+            spent = self._session_over_budget()
+            if spent is not None:
+                cap = self.policy.max_session_tokens
+                self.tracer.emit("limit", trace_id, limit="max_session_tokens", spent=spent, cap=cap,
+                                 round=round_number, invalid_setting=cap < 0)
+                finish("budget_exceeded")
+                yield Notice(_BUDGET_INVALID if cap < 0 else _BUDGET, dropped=True)
+                return
             allow_tools = round_number < self.policy.max_rounds
+            if not allow_tools:
+                # Hết số lượt có công cụ: lượt này gọi không kèm công cụ, buộc trả lời bằng lời. Giới hạn đã chặn mô
+                # hình dùng thêm công cụ nên ghi ngay, dù lượt cuối có ra câu trả lời hay không (kết cục cho biết).
+                # Ghi ở cuối vòng lặp như trước thì gần như không bao giờ thấy: với tool_choice "none" API không trả
+                # tool_use, nên nhánh "round_limit" bên dưới hiếm khi chạy.
+                self.tracer.emit("limit", trace_id, limit="max_rounds", rounds=self.policy.max_rounds)
             message = yield from self._stream_round(history + pending, allow_tools, trace_id, round_number)
             blocks = _blocks_to_keep(message.content)
             tool_calls = [block for block in blocks if block.type == "tool_use"]
@@ -953,16 +1031,19 @@ class StrokeAdvisor:
 
             if message.stop_reason == "refusal":
                 # API: phần đã sinh ra trước một lời từ chối là chưa hoàn chỉnh và phải bỏ đi.
+                finish("refused")
                 yield Notice(_REFUSED, dropped=True, discard=True)
-                return "refused", False
+                return
             if message.stop_reason in _TRUNCATED:
                 if not answered:               # bị cắt khi đang soạn lời gọi công cụ, hoặc chưa viết được gì
+                    finish("cut_off")
                     yield Notice(_CUT_OFF, dropped=True)
-                    return "cut_off", False
+                    return
                 pending.append({"role": "assistant", "content": blocks})
                 saved = self._commit(turn, history + pending)
+                finish("answered_truncated", saved)
                 yield Notice(_TOO_LONG if message.stop_reason == "max_tokens" else _CONTEXT_FULL, dropped=not saved)
-                return "answered_truncated", saved
+                return
             if tool_calls:
                 if not allow_tools:
                     break
@@ -978,16 +1059,17 @@ class StrokeAdvisor:
                 yield from events
                 continue
             if not answered:                   # ví dụ end_turn mà không có chữ nào
+                finish("no_answer")
                 yield Notice(_NO_ANSWER, dropped=True)
-                return "no_answer", False
+                return
             pending.append({"role": "assistant", "content": blocks})
             saved = self._commit(turn, history + pending)
+            finish("answered", saved)
             if not saved:
                 yield Notice(f"{_NOT_SAVED} vì một câu hỏi mới hơn đã được gửi.", dropped=True)
-            return "answered", saved
-        self.tracer.emit("limit", trace_id, limit="max_rounds", rounds=self.policy.max_rounds)
-        yield Notice(_ROUND_LIMIT, dropped=True)
-        return "round_limit", False
+            return
+        finish("round_limit")                  # sự kiện limit của max_rounds đã ghi trước lượt cuối
+        yield Notice(_ROUND_LIMIT.format(rounds=self.policy.max_rounds), dropped=True)
 
 
 def opening_summary(assessment: RiskAssessment, explanation: Explanation) -> str:

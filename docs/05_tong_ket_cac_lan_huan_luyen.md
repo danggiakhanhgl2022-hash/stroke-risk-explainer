@@ -373,12 +373,17 @@ hình ở lần 14, và chỉ mở lại khi có một trong các điều kiện
 
 ## Cấu hình tốt nhất hiện có
 
-- **Mô hình:** LightGBM ràng buộc đơn điệu ở PM2.5, NO2 và số ngày không khí xấu; 19 đầu vào. Có hai bản ngang nhau
-  trong thực tế: bản đang triển khai (học trên SMART, chỉ vùng đô thị) và ứng viên học trên toàn quốc (lần 13), bản
-  này qua luật viết trước nhưng chỉ thêm khoảng 1 ca trên 5.000 người mời. Đổi sang ứng viên là quyết định của người
-  dùng, ghi ở tệp tiến độ.
+- **Mô hình:** LightGBM ràng buộc đơn điệu ở PM2.5, NO2 và số ngày không khí xấu; 19 đầu vào; học trên BRFSS toàn
+  quốc 2019, 2021, 2023 (1.249.085 hồ sơ, 54 bang). Đây là ứng viên của lần 13; bản này thay bản học trên SMART từ
+  09/12/2026 (ghi trong `CHANGELOG.md`). Kiểm định chéo theo bang: ROC-AUC 0,810, AUC-PR 0,166. Năm 2025: ROC-AUC
+  0,802, AUC-PR 0,169, tìm 80,2% số ca khi mời 36,8%, O/E 1,04. Năm 2025 đã được dùng một lần để quyết định thay mô
+  hình (lần 13), nên con số năm 2025 không còn hoàn toàn "chưa từng nhìn".
 - **Ngưỡng theo nhóm người được sàng lọc:** bộ chung cho mọi người lớn, bộ riêng cho người đang đi làm. Đây là thay
-  đổi duy nhất từng làm kết quả tốt lên rõ (tìm 79% thay vì 55% số ca ở người đang đi làm, lần 9).
+  đổi duy nhất từng làm kết quả tốt lên rõ. Với mô hình toàn quốc, năm 2025, ở người đang đi làm (tỉ lệ ca 1,6%): bộ
+  riêng tìm 80,1% số ca khi mời 37,2%; bộ chung chỉ tìm 54,3% (mời 15,3%). O/E ở nhóm này là 0,77: con số trung bình
+  của mô hình cao hơn thực tế khoảng 30%, nên chỉ dùng thứ tự mời, không đọc con số như nguy cơ tuyệt đối.
+- **Sau lần 14:** các vòng chưng cất, sàng mọi biến của bảng hỏi và thêm câu hỏi hợp lệ (tài liệu `06`, vòng 1-4)
+  không tìm thấy gì qua luật; mô hình giữ nguyên. Mục 8 của tài liệu `06` so dự án với mức cao nhất đã công bố.
 - **Khi đặt ở nơi mới:** giữ mô hình; thứ tự mời mang đi được (lần 10, 11). Việc cần làm là đo lại ở nơi đó: con số
   trung bình so với tỉ lệ thật (O/E) và tỉ lệ phải mời. Nếu nơi đó có dữ liệu có nhãn của chính mình, chọn lại ngưỡng
   trên dữ liệu ấy theo cùng luật (tìm 80% số ca) trước khi nghĩ tới học lại.

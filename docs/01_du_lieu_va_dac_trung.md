@@ -1,5 +1,11 @@
 # Dữ liệu và đặc trưng
 
+> **Lưu ý (14/12/2026):** phần lớn tài liệu này mô tả bộ SMART (vùng đô thị) của bản 2.0. Mô hình đang triển khai từ
+> 09/12/2026 học trên bộ BRFSS toàn quốc (`data/processed/national.parquet`, dựng bằng
+> `scripts/01b_build_national.py`): cùng 19 đầu vào và cùng cách mã hoá, nhưng có cả nông thôn, mọi bang và vùng lãnh
+> thổ, và 5 số đo môi trường gắn theo bang thay vì theo vùng đô thị. Cột "Khoảng phần mềm đã học" ở mục 3 đã ghi theo
+> bộ toàn quốc (phân vị 0,5 đến 99,5 của các năm phát triển). Xem tài liệu `05`, lần 11.
+
 Tài liệu này mô tả bộ dữ liệu của bản 2.0: lấy từ đâu, ghép thế nào, giữ biến nào, bỏ biến nào và vì sao.
 Mọi quyết định mã hoá nằm trong `src/stroke_advisor/sources.py` (bảng `CODEBOOK`); không có bước làm sạch bằng tay.
 
@@ -38,11 +44,11 @@ Chỉ các năm lẻ của BRFSS có đủ câu hỏi huyết áp và cholestero
 
 | Đặc trưng | Mã thông số EPA | Cách tính | Đơn vị | Khoảng phần mềm đã học |
 |---|---|---|---|---|
-| Bụi mịn PM2.5 | 88101, chuẩn PM25 Annual 2012 | Trung bình năm | µg/m³ | 4,6 đến 11,1 |
-| Ozone mặt đất | 44201, chuẩn 8 giờ 2015 | Trung bình năm của giá trị 8 giờ lớn nhất mỗi ngày | ppb | 11 đến 51 |
-| Khí NO2 | 42602, chuẩn năm 1971 | Trung bình năm | ppb | 1,7 đến 18,9 |
-| Ngày không khí xấu | AQI theo CBSA | Phần trăm số ngày có AQI trên 100 | % số ngày | 0 đến 52,6 |
-| Nhiệt độ trung bình năm | 62101 | Trung bình năm, đổi sang độ C | °C | 3,5 đến 27,4 |
+| Bụi mịn PM2.5 | 88101, chuẩn PM25 Annual 2012 | Trung bình năm | µg/m³ | 3,1 đến 10,6 |
+| Ozone mặt đất | 44201, chuẩn 8 giờ 2015 | Trung bình năm của giá trị 8 giờ lớn nhất mỗi ngày | ppb | 11,2 đến 48,6 |
+| Khí NO2 | 42602, chuẩn năm 1971 | Trung bình năm | ppb | 0,8 đến 15,4 |
+| Ngày không khí xấu | AQI theo CBSA | Phần trăm số ngày có AQI trên 100 | % số ngày | 0 đến 11 |
+| Nhiệt độ trung bình năm | 62101 | Trung bình năm, đổi sang độ C | °C | −2,1 đến 23,2 |
 
 Số đo ngoài khoảng đã học vẫn được chấm, và giao diện cảnh báo là kết quả kém tin cậy hơn. Nồng độ bụi mịn ở
 nhiều thành phố châu Á nằm ngoài khoảng này.

@@ -1,5 +1,10 @@
 # Huấn luyện và kiểm định
 
+> **Lưu ý (14/12/2026):** tài liệu này mô tả mô hình bản 2.0, học trên BRFSS SMART (vùng đô thị) và chia fold theo
+> vùng đô thị. Mô hình đang triển khai từ 09/12/2026 học trên BRFSS toàn quốc và chia fold theo bang; giao thức, luật
+> chọn và kết quả của nó nằm ở tài liệu `05`, lần 11 đến 13, và mục "Cấu hình tốt nhất hiện có". Các bước dưới đây
+> vẫn đúng cho mô hình mới, trừ con số và cách nhóm fold.
+
 Tài liệu này ghi lại cách mô hình của bản 2.0 được huấn luyện, chọn và kiểm định: giao thức, luật chọn (kể cả hai
 lần luật được sửa và vì sao), kết quả, và những điều kết quả không cho phép kết luận. Mã nằm trong
 `src/stroke_advisor/training.py`, `modeling.py`, `deep.py`, `evaluation.py` và `sensitivity.py`. Phần lớn con số dưới
@@ -517,7 +522,8 @@ Vì vậy mô hình triển khai không đổi. Các phép thử chạy bằng k
 | Lệnh | Kết quả |
 |---|---|
 | `python scripts/00_download_data.py` | Tải BRFSS và EPA AQS về `data/raw/` |
-| `python scripts/01_build_dataset.py` | Ghép thành `data/processed/dataset.parquet` |
+| `python scripts/01_build_dataset.py` | Ghép thành `data/processed/dataset.parquet` (bộ SMART cũ) |
+| `python scripts/01b_build_national.py` | Ghép bộ toàn quốc `data/processed/national.parquet` mà mô hình đang triển khai dùng (cần `LLCP{năm}XPT.zip` trong `data/raw/brfss_national/`) |
 | `python scripts/02_eda.py` | `reports/eda_report.md` |
 | `python scripts/03_imbalance.py` | `reports/imbalance_report.md` |
 | `python scripts/04_train.py` | Mô hình, ngưỡng, `reports/model_card.md` |

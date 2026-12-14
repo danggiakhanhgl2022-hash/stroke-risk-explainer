@@ -1,9 +1,10 @@
 """Giai đoạn 1b - Học mô hình triển khai trên bộ toàn quốc, không chạy lại Optuna.
 
 Mô hình được chọn là LightGBM ràng buộc đơn điệu theo 3 biến ô nhiễm (``lightgbm_env_monotone``). Bộ tham số là
-bộ đã tinh chỉnh ở vòng 2 trên dữ liệu toàn quốc 2019-2023 (``_tmp/national/round2_results.json``, khoá
-``params_tuned``), được ghi vào bộ lưu đệm trước để ``training.run`` dùng lại thay vì tinh chỉnh lần nữa. Bản SMART
-cũ được sao lưu ở ``_tmp/swap/`` trước khi ghi đè.
+bộ đã tinh chỉnh ở vòng 2 trên dữ liệu toàn quốc 2019-2023, lưu trong kho mã ở ``reports/tables/best_params.json``
+(bản gốc của vòng 2 nằm ở ``../_tmp/national/round2_results.json``, khoá ``params_tuned``, chỉ có trên máy tác giả;
+hai bản trùng nhau từng số). Bộ tham số được ghi vào bộ lưu đệm trước để ``training.run`` dùng lại thay vì tinh
+chỉnh lần nữa. Kịch bản này GHI ĐÈ ``models/prediction_engine.joblib``; không có chế độ ``--fast``.
 
     python scripts/04b_train_national.py
 """
@@ -20,10 +21,12 @@ from stroke_advisor import config, training  # noqa: E402
 from stroke_advisor.modeling import MODEL_SPECS  # noqa: E402
 
 KEY = "lightgbm_env_monotone"
-ROUND2 = ROOT.parent / "_tmp" / "national" / "round2_results.json"
+PARAMS = ROOT / "reports" / "tables" / "best_params.json"
 
 if __name__ == "__main__":
-    params = json.loads(ROUND2.read_text(encoding="utf-8"))["params_tuned"]
+    if len(sys.argv) > 1:
+        raise SystemExit(f"Kịch bản này không nhận tham số (nhận được {sys.argv[1:]}); nó học lại và ghi đè mô hình triển khai.")
+    params = json.loads(PARAMS.read_text(encoding="utf-8"))[KEY]
     dev, _test, _folds = training._load(False, print)
     spec = MODEL_SPECS[KEY]
     training.CACHE_DIR.mkdir(parents=True, exist_ok=True)

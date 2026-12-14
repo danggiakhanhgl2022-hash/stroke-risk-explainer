@@ -21,7 +21,7 @@ try:  # SDK 2.x dùng httpx2; các bản cũ hơn dùng httpx
 except ImportError:  # pragma: no cover
     import httpx
 
-from stroke_advisor import agent, cli
+from stroke_advisor import agent, cli, tracing
 from stroke_advisor.agent import FALLBACK_BETA, SYSTEM_PROMPT, StrokeAdvisor, ToolEvent
 from stroke_advisor.formatting import pct
 from stroke_advisor.schema import SAMPLE_PROFILES
@@ -326,6 +326,48 @@ def test_fallbacks_can_be_switched_off(server, engine, profile):
     advisor = StrokeAdvisor(engine, profile, client=server.client(), fallbacks=False)
     list(advisor.ask("Vì sao?"))
     assert "fallbacks" not in server.body() and "anthropic-beta" not in server.requests[0].headers
+
+
+# --- Vết của từng lần gọi -----------------------------------------------------------------
+class _ServerWithRequestIds(FakeServer):
+    """Như máy chủ thật: mọi phản hồi mang tiêu đề ``request-id`` (req_1, req_2... theo thứ tự yêu cầu)."""
+
+    def _handle(self, request):
+        response = super()._handle(request)
+        response.headers["request-id"] = f"req_{len(self.requests)}"
+        return response
+
+
+def _trace_events(directory) -> list[dict]:
+    return list(tracing.read_events(directory, days=1))
+
+
+def test_the_trace_keeps_the_request_id_of_every_streamed_call(engine, profile, tmp_path):
+    # Thông điệp ghép từ luồng không có ``_request_id`` (chỉ lời gọi không theo luồng mới có); SDK để mã ở chính đối
+    # tượng luồng. Trước 14/12/2026 mọi llm_call của trợ lý trò chuyện ghi request_id rỗng.
+    server = _ServerWithRequestIds().queue(
+        _events(_text("Mô phỏng."), _tool_use({"bmi": 24}), stop_reason="tool_use"), _events(_text("Xong.")),
+        (529, "Overloaded"))
+    advisor = StrokeAdvisor(engine, profile, client=server.client(), tracer=tracing.Tracer(tmp_path))
+    list(advisor.ask("Giảm BMI thì sao?"))
+    with pytest.raises(anthropic.APIStatusError):
+        list(advisor.ask("Còn gì nữa?"))
+
+    events = _trace_events(tmp_path)
+    assert [event["request_id"] for event in events if event["event"] == "llm_call"] == ["req_1", "req_2"]
+    failed = [event for event in events if event["event"] == "turn_end"][-1]
+    assert (failed["outcome"], failed["status"], failed["request_id"]) == ("error", 529, "req_3")
+
+
+def test_the_trace_counts_a_request_retried_without_the_fallback_parameter(server, engine, profile, tmp_path):
+    server.queue((400, "Unexpected value(s) for the `anthropic-beta` header"), _events(_text("Vẫn trả lời được.")))
+    advisor = StrokeAdvisor(engine, profile, client=server.client(), tracer=tracing.Tracer(tmp_path))
+    list(advisor.ask("Vì sao?"))
+    events = _trace_events(tmp_path)
+    (call,) = [event for event in events if event["event"] == "llm_call"]
+    (end,) = [event for event in events if event["event"] == "turn_end"]
+    assert call["retried_without_fallbacks"] is True and len(server.requests) == 2
+    assert end["outcome"] == "answered" and end["requests"] == 2
 
 
 # --- Lượt trả lời bị cắt, bị từ chối hoặc bị bỏ dở -----------------------------

@@ -80,9 +80,7 @@ def load_test_sample(path: Path | str, rows: int, seed: int = config.RANDOM_STAT
     """Mẫu ngẫu nhiên cố định của tập kiểm định ngoài: (đặc trưng đúng lược đồ, nhãn, số hồ sơ của cả tập)."""
     path = Path(path)
     if not path.exists():
-        raise FileNotFoundError(
-            f"Chưa có {path}. Chạy: python scripts/00_download_data.py rồi python scripts/01_build_dataset.py"
-        )
+        raise FileNotFoundError(f"Chưa có {path}. {config.BUILD_DATASET_HINT}")
     table = pd.read_parquet(path, columns=[*FEATURE_NAMES, TARGET, YEAR_COLUMN])
     test = table[table[YEAR_COLUMN] == config.TEST_YEAR].reset_index(drop=True)
     if test.empty:
@@ -412,8 +410,8 @@ def write_report(*, engine: PredictionEngine, engine_path: Path | str, sample: d
         "",
         "Cách đọc toàn bộ báo cáo: SHAP cho biết mô hình **dựa vào** yếu tố nào khi tính điểm, không cho biết yếu "
         "tố nào **gây ra** đột quỵ. Nhãn huấn luyện là câu trả lời tự khai *đã từng được bác sĩ cho biết bị đột "
-        "quỵ* (tỉ lệ hiện mắc trong một khảo sát cắt ngang), và mô hình học từ người trưởng thành ở các vùng đô "
-        "thị Hoa Kỳ.",
+        "quỵ* (tỉ lệ hiện mắc trong một khảo sát cắt ngang), và mô hình học từ người trưởng thành ở các bang và "
+        "vùng lãnh thổ Hoa Kỳ.",
         "",
         "## 1. Phương pháp",
         "",
@@ -457,8 +455,8 @@ def write_report(*, engine: PredictionEngine, engine_path: Path | str, sample: d
         f"{vi_number(shares['proxy'], 1)}%; ứng dụng không nêu chúng thành \"lý do\" cho người dùng.",
         "",
         "Tỉ trọng của nhóm môi trường cho biết mô hình *dùng* các chỉ số này bao nhiêu khi tính điểm, không cho "
-        "biết ô nhiễm gây ra bao nhiêu ca đột quỵ. Chỉ số môi trường là giá trị cấp vùng đô thị, nên còn mang "
-        "theo những khác biệt khác giữa các vùng (khí hậu, cơ cấu dân số, kinh tế); phân tích có hiệu chỉnh nằm "
+        "biết ô nhiễm gây ra bao nhiêu ca đột quỵ. Chỉ số môi trường là giá trị trung bình cấp bang, nên còn mang "
+        "theo những khác biệt khác giữa các bang (khí hậu, cơ cấu dân số, kinh tế); phân tích có hiệu chỉnh nằm "
         "trong `reports/sensitivity_report.md`.",
         "",
         "## 3. Mô hình phản ứng thế nào theo giá trị",
@@ -625,11 +623,11 @@ def write_report(*, engine: PredictionEngine, engine_path: Path | str, sample: d
         "- SHAP giải thích **mô hình**, không giải thích **cơ thể người**: đóng góp lớn không có nghĩa là nguyên "
         "nhân gây bệnh, và thay đổi một yếu tố ngoài đời không bảo đảm nguy cơ thay đổi đúng bằng đóng góp của nó.",
         "- Nhãn là tự khai và mang tính hiện mắc (đã từng đột quỵ, còn sống và trả lời khảo sát); mô hình học từ "
-        "người trưởng thành ở các vùng đô thị Hoa Kỳ nên lời giải thích chưa chắc đúng cho quần thể khác.",
+        "người trưởng thành ở các bang và vùng lãnh thổ Hoa Kỳ nên lời giải thích chưa chắc đúng cho quần thể khác.",
         "- SHAP can thiệp giả định các yếu tố độc lập khi thay giá trị. Các yếu tố tương quan (tuổi và bệnh nền; "
         "các chỉ số môi trường với nhau) chia sẻ đóng góp theo cách phụ thuộc vào mô hình, nên thứ hạng giữa "
         "những yếu tố gần nhau không nên đọc quá chi tiết.",
-        "- Chỉ số môi trường là giá trị trung bình của cả vùng đô thị, không phải phơi nhiễm của từng người.",
+        "- Chỉ số môi trường là giá trị trung bình của cả bang, không phải phơi nhiễm của từng người.",
         f"- Kết quả tính trên một mẫu {_n(sample['rows'])} hồ sơ; LIME và Anchor còn phụ thuộc lấy mẫu ngẫu "
         "nhiên nên dao động nhẹ giữa các lần chạy.",
         "",

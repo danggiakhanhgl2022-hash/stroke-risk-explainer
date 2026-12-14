@@ -56,8 +56,8 @@ nhưng chỉ trên người đang đi làm của dữ liệu phát triển:
 
 | Bộ ngưỡng | Mời khám từ | Nhóm Cao từ | Trên người đang đi làm năm 2025 |
 |---|---|---|---|
-| Người đang đi làm (mặc định cho đợt mới) | 1,39% | 4,05% | Tìm 79% số ca, mời 37% danh sách, cứ 32 người mời có 1 ca |
-| Mọi người trưởng thành | 3,49% | 7,77% | Tìm 55% số ca, mời 15% danh sách, cứ 19 người mời có 1 ca |
+| Người đang đi làm (mặc định cho đợt mới) | 1,52% | 4,38% | Tìm 80% số ca, mời 37% danh sách, cứ 28 người mời có 1 ca |
+| Mọi người trưởng thành | 3,77% | 8,35% | Tìm 54% số ca, mời 15% danh sách, cứ 17 người mời có 1 ca |
 
 Bộ được chọn ở bước 2 (ô "Ngưỡng mời khám" của trang tạo đợt) và lưu cùng đợt. Con số của từng người, phân vị và
 lời giải thích không đổi; chỉ hai vạch chia nhóm và tỉ lệ quan sát của từng nhóm đổi. Mọi trang của một đợt (danh

@@ -5,9 +5,10 @@ Mọi mô hình bảng (tuyến tính, cây) đi qua *cùng một* pipeline
     tiền xử lý  ->  [lấy mẫu lại]  ->  bộ phân loại
 
 còn mô hình học sâu (:mod:`stroke_advisor.deep`) tự lo phần mã hoá của nó. Dù thuộc họ nào, mô hình cũng
-được chấm bằng đúng một giao thức: **GroupKFold phân tầng theo vùng đô thị** - mỗi fold kiểm định trên những
-vùng mô hình chưa từng thấy. Đây là điều kiện bắt buộc khi có đặc trưng môi trường: mọi người trong cùng một
-vùng mang cùng giá trị PM2.5, nên chia fold ngẫu nhiên sẽ cho phép mô hình "nhớ mặt" thành phố.
+được chấm bằng đúng một giao thức: **GroupKFold phân tầng theo vùng** (bang ở bộ toàn quốc đang dùng, vùng đô thị
+ở bộ SMART cũ) - mỗi fold kiểm định trên những vùng mô hình chưa từng thấy. Đây là điều kiện bắt buộc khi có đặc
+trưng môi trường: mọi người trong cùng một vùng mang cùng giá trị PM2.5, nên chia fold ngẫu nhiên sẽ cho phép mô
+hình "nhớ mặt" từng vùng.
 """
 
 from __future__ import annotations
@@ -123,7 +124,7 @@ def _schema_probe() -> pd.DataFrame:
 
 # --- Kiểm định chéo ----------------------------------------------------------
 def grouped_folds(y, groups, n_splits: int = config.CV_FOLDS, random_state: int = RS) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Các fold phân tầng theo nhãn và *không chia cắt vùng đô thị*: một vùng chỉ nằm ở đúng một fold."""
+    """Các fold phân tầng theo nhãn và *không chia cắt vùng* (bang): một vùng chỉ nằm ở đúng một fold."""
     cv = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
     return list(cv.split(np.zeros(len(y)), y, groups))
 

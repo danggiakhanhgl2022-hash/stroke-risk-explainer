@@ -146,7 +146,7 @@
     </table>
   </div>
   <div class="box__foot stack-sm">
-    {% if env['any_outside'] %}<p class="notice notice--warn">Có số đo nằm ngoài khoảng phần mềm đã học (các vùng đô thị Hoa Kỳ, nơi không khí sạch hơn nhiều thành phố châu Á). Với những người này con số kém tin cậy hơn.</p>{% endif %}
+    {% if env['any_outside'] %}<p class="notice notice--warn">Có số đo nằm ngoài khoảng phần mềm đã học (số đo trung bình của các bang Hoa Kỳ, nơi không khí sạch hơn nhiều thành phố châu Á). Với những người này con số kém tin cậy hơn.</p>{% endif %}
     {% if env['notices'] %}
     <h3>Ghi chú khi đọc tệp</h3>
     <ul class="notices">{% for notice in env['notices'] %}<li>{{ notice }}</li>{% endfor %}</ul>

@@ -6,7 +6,8 @@
 pandas>=2.2
 numpy>=1.26
 pyarrow>=15                  # bộ dữ liệu đã ghép lưu dạng parquet
-scikit-learn>=1.5,<1.6        # mô hình đã lưu (joblib) gắn với phiên bản scikit-learn lúc huấn luyện
+scikit-learn==1.5.0          # đúng bản đã lưu mô hình (models/prediction_engine.joblib): bản khác in cảnh báo khi nạp;
+                             # bản 1.5.0 chỉ có gói cài sẵn cho Python 3.9-3.12, nên dự án cần Python 3.10 đến 3.12
 imbalanced-learn>=0.12
 lightgbm>=4.0
 shap>=0.46
@@ -29,7 +30,7 @@ pyreadstat>=1.2              # đọc tệp XPT của CDC BRFSS
 optuna>=3.6
 xgboost>=2.0
 catboost>=1.2
-torch>=2.2                   # MLP và FT-Transformer đối chứng; tự chạy trên CPU nếu không có GPU trống
+torch>=2.5                   # MLP và FT-Transformer đối chứng; tự chạy trên CPU nếu không có GPU trống; autocast trên "mps" cần 2.5
 statsmodels>=0.14            # hồi quy logistic với sai số chuẩn theo cụm (phân tích độ nhạy)
 scipy>=1.11
 

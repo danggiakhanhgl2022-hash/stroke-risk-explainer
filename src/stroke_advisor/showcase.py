@@ -1,8 +1,9 @@
 """Sinh trang kết quả ``KET_QUA.md`` từ metadata của Prediction Engine và các bảng trong ``reports/tables``.
 
-Trang này chỉ trình bày kết quả. Mọi con số của bản 2.0 đều đọc từ mô hình đã huấn luyện và các bảng phân tích, nên
-chạy lại huấn luyện rồi chạy lại mô-đun này là trang tự khớp - không con số nào gõ tay. Riêng các con số của bản
-1.x (để đối chiếu) là hằng số lấy từ model card của bản đó.
+Trang này chỉ trình bày kết quả. Mọi con số của mô hình đang triển khai đều đọc từ metadata của nó, hoặc từ bảng
+phân tích đã kiểm là tính từ chính nó (``training.same_predictions``); bảng của mô hình trước bị bỏ qua và trang ghi
+rõ phần nào chưa tính lại. Chạy lại huấn luyện rồi chạy lại mô-đun này là trang tự khớp - không con số nào gõ tay.
+Riêng các con số của bản 1.x và lịch sử chọn mô hình trên bộ SMART (để đối chiếu) là hằng số, có ghi nguồn.
 
 ``README.md`` là tệp viết tay (cách cài, cách chạy, trạng thái kiểm thử) và KHÔNG bị mô-đun này ghi đè.
 
@@ -19,16 +20,31 @@ from typing import Any
 from . import __version__, config
 from .formatting import pct, vi_number
 from .prediction_engine import BAND_HIGH, BAND_LABELS, BAND_LOW, BAND_MODERATE, PredictionEngine
+from .schema import FEATURES
+from .training import (MIN_GROUP_STROKES, STATE_ENVIRONMENT, area_words, is_national, is_national_finalist, race_label,
+                       same_predictions)
 
 RESULTS_PATH = config.PROJECT_ROOT / "KET_QUA.md"   # README.md viết tay, không sinh từ đây
 SCREENS_DIR = config.PROJECT_ROOT / "docs" / "anh"
 REPO_URL = "https://github.com/giakhanh22102004abcd-cmyk/stroke-risk-explainer"
-NOTION_URL = "https://www.notion.so/42dadf769ce0816cb68bf00b5a2d2890"
+# Trang Notion portfolio của tác giả (địa chỉ mới từ 14/12/2026; trang Notion cũ không còn dùng).
+NOTION_URL = "https://app.notion.com/p/ng-Gia-Kh-nh-Portfolio-AI-Engineer-c419a2d4506983d0a53b01bd12ce4331"
 AUTHOR_URL = "https://github.com/giakhanh22102004abcd-cmyk"
+HISTORY_DOC = "docs/05_tong_ket_cac_lan_huan_luyen.md"
 
-# Bản 1.x (model card ngày 07/12/2026): bộ dữ liệu Kaggle, tập kiểm thử tách ngẫu nhiên 20%.
-V1 = {"rows": 5109, "strokes": 249, "features": 10, "roc_auc": 0.833, "auc_pr": 0.229, "age_only_roc_auc": 0.835,
-      "models": 7}
+# Bản 1.x (model card ngày 07/12/2026): bộ "Stroke Prediction Dataset" trên Kaggle, 5.110 hồ sơ, còn 5.109 sau làm
+# sạch (NOTION_ban_1x_goc.md); tập kiểm thử tách ngẫu nhiên 20%.
+V1 = {"rows": 5110, "rows_clean": 5109, "strokes": 249, "features": 10, "roc_auc": 0.833, "auc_pr": 0.229,
+      "age_only_roc_auc": 0.835, "models": 7}
+SMART_CANDIDATES = 12   # số ứng viên của phép so mô hình trên bộ SMART (docs/05, lần 4)
+
+# Ngày làm ra những ảnh chụp, hình và báo cáo KHÔNG do bước huấn luyện viết lại. Cái nào cũ hơn ngày huấn luyện của
+# mô hình đang dùng thì trang ghi rõ là của mô hình trước. Sinh lại cái nào thì sửa ngày của nó ở đây.
+MADE_ON = {
+    "screenshots": "2026-12-08",   # docs/anh/*.png
+    "shap": "2026-12-08",          # reports/figures/19..21 (scripts/06_explain.py)
+    "reports": "2026-12-08",       # reports/eda, imbalance, sensitivity, explanation_report.md
+}
 
 # Ảnh chụp giao diện (nếu có trong docs/anh) theo thứ tự xuất hiện: (tệp, tiêu đề).
 SCREENS = [
@@ -74,13 +90,40 @@ def _populations(rows: list[dict[str, Any]]) -> list[str]:
     return seen
 
 
+def _vi_date(iso: str) -> str:
+    """"2026-12-08" -> "08/12/2026"."""
+    year, month, day = iso.split("-")
+    return f"{day}/{month}/{year}"
+
+
+def _older(kind: str, m: dict[str, Any]) -> str | None:
+    """Ngày (kiểu Việt) làm ra ``kind`` nếu nó cũ hơn ngày huấn luyện của mô hình đang dùng, không thì None."""
+    made = MADE_ON.get(kind)
+    if made and m.get("trained_on") and made < str(m["trained_on"]):
+        return _vi_date(made)
+    return None
+
+
+def _previous(m: dict[str, Any]) -> str:
+    return "mô hình SMART trước đó" if is_national(m) else "mô hình trước đó"
+
+
+def _single(m: dict[str, Any]) -> bool:
+    """Lần huấn luyện của engine chỉ có một ứng viên (không có bảng so sánh mô hình)."""
+    return len(m.get("comparison") or []) <= 1
+
+
+def _survey_years(m: dict[str, Any]) -> str:
+    return ", ".join(map(str, [*m["dev_years"], m["test_year"]]))
+
+
 # --- Từng phần của README --------------------------------------------------------
 def _hero(m: dict[str, Any], tests: int | None) -> list[str]:
     at = m["test_at_screening"]
     total = m["n_train"] + m["n_test"]
     tiles = [
         (_n(total), "hồ sơ sức khỏe thật<br>CDC BRFSS + EPA"),
-        (vi_number(m["test"]["roc_auc"]["estimate"], 3), f"ROC-AUC trên năm {m['test_year']}<br>mô hình chưa từng thấy"),
+        (vi_number(m["test"]["roc_auc"]["estimate"], 3), f"ROC-AUC trên năm {m['test_year']}<br>không dùng để học"),
         (pct(at["recall"], 0), f"số ca được đưa vào diện mời khám<br>khi mời {pct(at['flagged_share'], 0)} danh sách"),
     ]
     working = _baseline(m.get("baselines", []), "Tuổi lao động (18-64)", "model")
@@ -98,7 +141,7 @@ def _hero(m: dict[str, Any], tests: int | None) -> list[str]:
         "**Xếp thứ tự mời khám đột quỵ cho doanh nghiệp: học từ hồ sơ thật, tính cả không khí nơi làm việc, "
         "và giải thích được từng người**",
         "",
-        f"[Bài viết kỹ thuật đầy đủ trên Notion]({NOTION_URL}) · [Hồ sơ tác giả]({AUTHOR_URL}) · Vai trò: **Trưởng nhóm**",
+        f"[Notion portfolio của tác giả]({NOTION_URL}) · [GitHub của tác giả]({AUTHOR_URL}) · Vai trò: **Trưởng nhóm**",
         "",
         "| " + " | ".join(f"**{value}**" for value, _ in tiles) + " |",
         "|" + ":---:|" * len(tiles),
@@ -115,8 +158,8 @@ def _pitch(m: dict[str, Any]) -> list[str]:
         "## Một danh sách nhân viên vào, một thứ tự mời khám ra",
         "",
         f"Doanh nghiệp tải lên tệp khám sức khỏe định kỳ. Vài giây sau, mỗi người có một điểm nguy cơ, một nhóm ưu "
-        f"tiên và lời giải thích vì sao. Đo trên toàn bộ {_n(m['n_test'])} hồ sơ của năm {m['test_year']} - năm mô "
-        f"hình không được nhìn thấy trong bất kỳ bước nào:",
+        f"tiên và lời giải thích vì sao. Đo trên toàn bộ {_n(m['n_test'])} hồ sơ của năm {m['test_year']} - năm không "
+        f"dùng để học, tinh chỉnh hay chọn ngưỡng:",
         "",
         f"- Mời **{pct(at['flagged_share'], 0)}** danh sách (nhóm *{BAND_NAMES['high']}* và *{BAND_NAMES['moderate']}*) "
         f"là gặp **{pct(at['recall'], 0)}** số người từng đột quỵ.",
@@ -130,35 +173,45 @@ def _pitch(m: dict[str, Any]) -> list[str]:
 
 def _then_and_now(m: dict[str, Any]) -> list[str]:
     total, strokes = m["n_train"] + m["n_test"], m["train_strokes"] + m["test_strokes"]
-    count = sum(1 for row in m["comparison"])
+    areas, _ = area_words(m)
+    if is_national(m):
+        source = (f"khảo sát CDC BRFSS toàn quốc các năm {_survey_years(m)} ghép số đo không khí EPA theo bang")
+    else:
+        source = f"khảo sát CDC BRFSS 2019-{m['test_year']} ghép số đo không khí EPA"
+    if _single(m) and is_national(m):
+        compared = (f"**{SMART_CANDIDATES} ứng viên trên bộ SMART** trước đó: boosting, học sâu (MLP, FT-Transformer), "
+                    f"ghép mô hình ([docs/05]({HISTORY_DOC}), lần 4); mô hình triển khai học lại trên bộ toàn quốc")
+    else:
+        compared = (f"**{len(m['comparison'])} ứng viên**: boosting, học sâu (MLP, FT-Transformer), ghép mô hình")
     lines = [
         "## Từ bản 1.x đến bản 2.0",
         "",
         "| | Bản 1.x | Bản 2.0 |",
         "|---|---|---|",
-        f"| Dữ liệu | {_n(V1['rows'])} hồ sơ, {_n(V1['strokes'])} ca (một tệp Kaggle không rõ nguồn) | "
-        f"**{_n(total)} hồ sơ, {_n(strokes)} ca** - khảo sát CDC BRFSS 2019-{m['test_year']} ghép số đo không khí EPA |",
+        f"| Dữ liệu | {_n(V1['rows'])} hồ sơ ({_n(V1['rows_clean'])} sau làm sạch), {_n(V1['strokes'])} ca (một tệp Kaggle "
+        f"không rõ nguồn) | **{_n(total)} hồ sơ, {_n(strokes)} ca** - {source} |",
         f"| Yếu tố đầu vào | {V1['features']} | **{len(m['features'])}**, có 5 yếu tố môi trường của nơi sống và làm việc |",
-        f"| Cách kiểm định | tách ngẫu nhiên 20% của cùng một tệp | kiểm định chéo theo **{m['n_areas_train']} vùng đô thị** "
+        f"| Cách kiểm định | tách ngẫu nhiên 20% của cùng một tệp | kiểm định chéo theo **{m['n_areas_train']} {areas}** "
         f"+ kiểm định ngoài trên **cả năm {m['test_year']}** |",
-        f"| Mô hình đem so | {V1['models']} mô hình học máy | **{count} ứng viên**: boosting, học sâu (MLP, FT-Transformer), "
-        "ghép mô hình |",
+        f"| Mô hình đem so | {V1['models']} mô hình học máy | {compared} |",
         "| Giao diện | Streamlit một người dùng | **Web nhiều người dùng**: đợt khám, phân quyền, nhật ký, API |",
     ]
     everyone_model = _baseline(m.get("baselines", []), "Tất cả người trưởng thành", "model")
     everyone_age = _baseline(m.get("baselines", []), "Tất cả người trưởng thành", "age_only")
-    if everyone_model and everyone_age:
+    compared_with_age = bool(everyone_model and everyone_age)
+    if compared_with_age:
         lines.append(
             f"| So với chỉ xếp theo tuổi (ROC-AUC) | {vi_number(V1['roc_auc'], 3)} so với {vi_number(V1['age_only_roc_auc'], 3)}"
             f" - **không hơn** | {vi_number(everyone_model['roc_auc'], 3)} so với {vi_number(everyone_age['roc_auc'], 3)}"
             f" - **hơn {_signed(everyone_model['roc_auc'] - everyone_age['roc_auc']).lstrip('+')}** |")
-    lines += [
-        "",
-        "> ROC-AUC của hai bản không so trực tiếp được: bản 1.x chấm trên cả trẻ em (tuổi tự nó đã tách gần hết), bản "
-        "2.0 chỉ chấm người trưởng thành ở một năm khác hẳn. Thước đo công bằng là dòng cuối của bảng: mô hình hơn "
-        "cách xếp theo tuổi bao nhiêu.",
-        "",
-    ]
+    note = ("> ROC-AUC của hai bản không so trực tiếp được: bản 1.x chấm trên cả trẻ em (tuổi tự nó đã tách gần hết), "
+            "bản 2.0 chỉ chấm người trưởng thành ở một năm khác hẳn.")
+    if compared_with_age:
+        note += " Thước đo công bằng là dòng cuối của bảng: mô hình hơn cách xếp theo tuổi bao nhiêu."
+    else:
+        note += (" Phép so công bằng hơn là so với cách xếp theo tuổi; phép so đó chưa tính lại cho mô hình đang triển "
+                 "khai.")
+    lines += ["", note, ""]
     return lines
 
 
@@ -224,12 +277,52 @@ def _beats_age(m: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _deployed_model(m: dict[str, Any]) -> list[str]:
+    """Phần "mô hình" khi lần huấn luyện chỉ có một ứng viên: nói mô hình là gì và nó được chọn thế nào."""
+    year, (_, area) = m["test_year"], area_words(m)
+    monotone = [FEATURES[name].label[:1].lower() + FEATURES[name].label[1:] for name in m.get("monotone", [])
+                if name in FEATURES]
+    constraint = (f", bị cấm cho con số giảm khi {', '.join(monotone[:-1])} hoặc {monotone[-1]} tăng"
+                  if len(monotone) > 1 else (f", bị cấm cho con số giảm khi {monotone[0]} tăng" if monotone else ""))
+    row = m["comparison"][0]
+    lines = ["## Mô hình triển khai", ""]
+    if is_national(m):
+        lines += [
+            f"**{m['model_label']}**: LightGBM với {len(m['features'])} đầu vào{constraint}. Mô hình học trên bộ BRFSS "
+            f"toàn quốc {', '.join(map(str, m['dev_years']))}, với bộ tham số tinh chỉnh lại ở vòng 2 trên chính dữ liệu "
+            f"phát triển đó; vòng này không đọc năm {year}. Lần huấn luyện này chỉ có một ứng viên.",
+            "",
+            f"Họ mô hình và mức ràng buộc được chọn trước đó, trên bộ SMART (chỉ vùng đô thị): {SMART_CANDIDATES} ứng viên "
+            "gồm boosting, học sâu (MLP, FT-Transformer) và ghép mô hình, chấm bằng kiểm định chéo theo vùng đô thị với "
+            "luật chọn viết trước. Con số của phép so đó là của các mô hình SMART, không phải của mô hình này: xem "
+            f"[docs/05]({HISTORY_DOC}), lần 4 và 12. Mô hình toàn quốc được đưa vào thay mô hình SMART sau khi cả hai "
+            f"được chấm trên năm {year} theo luật thay viết trước khi chấm (lần 13); cái được rất nhỏ, khoảng 1 ca tìm "
+            "thêm trên 5.000 người mời.",
+            "",
+        ]
+    else:
+        lines += [f"**{m['model_label']}**: LightGBM với {len(m['features'])} đầu vào{constraint}. Lần huấn luyện "
+                  "này chỉ có một ứng viên.", ""]
+    lines += [
+        f"| Mô hình | AUC-PR (kiểm định chéo theo {area}) | ROC-AUC (kiểm định chéo theo {area}) | AUC-PR ({year}) | "
+        f"ROC-AUC ({year}) |",
+        "|---|---|---|---|---|",
+        f"| **{row['model']}** | {vi_number(row['cv_auc_pr_mean'], 4)} ± {vi_number(row['cv_auc_pr_std'], 4)} | "
+        f"{vi_number(row['cv_roc_auc_mean'], 4)} | {vi_number(row['test_auc_pr'], 4)} | {vi_number(row['test_roc_auc'], 4)} |",
+        "",
+    ]
+    return lines
+
+
 def _models(m: dict[str, Any]) -> list[str]:
+    if _single(m):
+        return _deployed_model(m)
     sel = m["selection"]
+    _, area = area_words(m)
     lines = [
         f"## {len(m['comparison'])} ứng viên, một luật chọn công bố trước",
         "",
-        "Mọi ứng viên được chấm bằng kiểm định chéo chia theo vùng đô thị: mỗi lượt chấm trên những vùng mô hình chưa "
+        f"Mọi ứng viên được chấm bằng kiểm định chéo chia theo {area}: mỗi lượt chấm trên những {area} mô hình chưa "
         f"từng thấy. Cột {m['test_year']} chỉ để đối chiếu: luật chọn không đọc nó.",
         "",
         f"| Mô hình | Họ | AUC-PR (kiểm định chéo) | ROC-AUC (kiểm định chéo) | AUC-PR ({m['test_year']}) | ROC-AUC ({m['test_year']}) |",
@@ -262,19 +355,23 @@ def _environment(m: dict[str, Any]) -> list[str]:
     if not evidence:
         return []
     gain, ratios, response = evidence["predictive_gain"], evidence["odds_ratios"], evidence["model_response"]
+    _, area = area_words(m)
+    neighbours = "bang" if is_national(m) else "thành phố"
+    adjusted = ", ".join(["tuổi", "giới", "bệnh nền", "lối sống",
+                          *evidence.get("ses_confounder_labels", ["học vấn", "chủng tộc"])])
     lines = [
         "## Yếu tố môi trường: thêm vào, đo thật, nói thật",
         "",
-        "Mỗi hồ sơ được ghép với không khí của vùng đô thị nơi người đó sống: bụi mịn PM2.5, ozone, NO2, tỉ lệ ngày "
+        f"Mỗi hồ sơ được ghép với không khí của {area} nơi người đó sống: bụi mịn PM2.5, ozone, NO2, tỉ lệ ngày "
         "không khí xấu và nhiệt độ, lấy trung bình 3 năm trước năm khảo sát từ trạm đo của EPA. Ba câu hỏi, ba câu trả lời:",
         "",
         f"**1. Môi trường có làm mô hình xếp hạng tốt hơn không?** Chưa đo được. Thêm 5 biến môi trường làm AUC-PR năm "
         f"{m['test_year']} đổi {_signed(gain['test_delta_auc_pr'], 4)} (KTC 95%: {_signed(gain['test_delta_auc_pr_lower'], 4)} đến "
         f"{_signed(gain['test_delta_auc_pr_upper'], 4)}), tốt hơn ở {gain['cv_folds_better']}/{gain['cv_folds']} lượt kiểm định "
-        "chéo. Số đo ở cấp cả vùng đô thị quá thô để phân biệt hai người sống cùng thành phố.",
+        f"chéo. Số đo ở cấp cả {area} quá thô để phân biệt hai người sống cùng {neighbours}.",
         "",
-        "**2. Môi trường có liên hệ với đột quỵ không?** Có, ở bụi mịn. Tỉ số chênh sau khi hiệu chỉnh tuổi, giới, "
-        "bệnh nền, lối sống, học vấn và chủng tộc (sai số chuẩn theo cụm vùng đô thị):",
+        f"**2. Môi trường có liên hệ với đột quỵ không?** Tỉ số chênh sau khi hiệu chỉnh {adjusted} (sai số chuẩn "
+        f"theo cụm {area}):",
         "",
         f"| Yếu tố | Mức tăng xét | Tỉ số chênh 2019-2023 | Lặp lại trên {m['test_year']} | Kết luận |",
         "|---|---|---|---|---|",
@@ -317,20 +414,27 @@ def _environment(m: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _explain() -> list[str]:
-    return [
+def _explain(m: dict[str, Any]) -> list[str]:
+    lines = [
         "## Giải thích được từng người",
         "",
         "Điểm số nào cũng đi kèm lý do. Mỗi hồ sơ có phân rã TreeSHAP chính xác (tổng các đóng góp đúng bằng điểm), được "
         "đối chiếu từng yếu tố với khuyến cáo AHA/ASA 2024 trước khi hiển thị, và có mô phỏng \"nếu... thì\" cho những "
         "yếu tố thay đổi được. Biến bối cảnh như ozone hay nhiệt độ không bao giờ bị gọi là nguyên nhân.",
         "",
-        _figure("19_shap_importance.png", "Tầm quan trọng toàn cục của 19 yếu tố theo SHAP"), "",
+    ]
+    made = _older("shap", m)
+    if made:
+        lines += [f"*Hai hình dưới đây sinh ngày {made} cho {_previous(m)}, chưa sinh lại cho mô hình đang triển khai: thứ "
+                  "tự và độ lớn đóng góp trên hình là của mô hình đó.*", ""]
+    lines += [
+        _figure("19_shap_importance.png", f"Tầm quan trọng toàn cục của {len(m['features'])} yếu tố theo SHAP"), "",
         _figure("21_local_explanation.png", "Giải thích cục bộ cho ba hồ sơ mẫu"), "",
     ]
+    return lines
 
 
-def _web() -> list[str]:
+def _web(m: dict[str, Any]) -> list[str]:
     shots = [(name, title) for name, title in SCREENS if (SCREENS_DIR / name).exists()]
     lines = [
         "## Web cho doanh nghiệp",
@@ -354,34 +458,77 @@ def _web() -> list[str]:
         "nếu khác đi một yếu tố lối sống. Biểu đồ nào cũng kèm một câu nói rõ nó không nói điều gì.",
         "",
     ]
+    made = _older("screenshots", m)
+    if shots and made:
+        lines += [f"*Mọi ảnh dưới đây chụp ngày {made}, khi web còn dùng {_previous(m)}. Ngưỡng, số hồ sơ, điểm nguy cơ "
+                  "và kết quả kiểm định hiện trên ảnh là của mô hình đó, không phải của mô hình đang triển khai; xem "
+                  "con số hiện hành ở các mục trên.*", ""]
     for name, title in shots:
-        lines += [f"**{title}**", "", f"![{title}](docs/anh/{name})", ""]
+        caption = f"{title} (ảnh ngày {made}, {_previous(m)})" if made else title
+        lines += [f"**{caption}**", "", f"![{title}](docs/anh/{name})", ""]
     return lines
 
 
 def _rigor(m: dict[str, Any]) -> list[str]:
-    lines = [
+    year = m["test_year"]
+    areas, area = area_words(m)
+    if not is_national(m):
+        lines = [
+            "## Kiểm định khắt khe đến đâu",
+            "",
+            f"- **Năm {year} bị khóa.** Không tham gia huấn luyện, tinh chỉnh, chọn mô hình hay chọn ngưỡng; chỉ mở "
+            "ra để chấm mô hình đã chốt.",
+            f"- **Chia theo vùng, không chia theo người.** Kiểm định chéo nhóm theo {m['n_areas_train']} {areas}, vì biến "
+            "môi trường giống nhau trong cả một vùng - chia ngẫu nhiên sẽ rò rỉ.",
+            "- **Luật chọn viết trước.** Mô hình triển khai phải thuộc họ cây; trong bậc thang ràng buộc đơn điệu, mức chặt "
+            "nhất không kém quá 0,001 AUC-PR được chọn; học sâu và ghép mô hình chỉ làm đối chứng.",
+            f"- **Khoảng tin cậy ở mọi con số.** Bootstrap cho từng thước đo, kèm khoảng tin cậy lấy mẫu lại theo {area} "
+            f"cho các thước đo chính của năm {year}; bootstrap theo cụm vùng cho các phép so sánh tập biến.",
+            "- **Phân tích độ nhạy.** Bỏ nhóm biến môi trường, thêm các nhóm biến đã loại (kinh tế - xã hội, thuốc đang dùng, "
+            "hệ quả của đột quỵ) để biết mỗi quyết định thiết kế tốn bao nhiêu điểm.",
+            "- **Soi theo từng nhóm người.** Độ nhạy và hiệu chuẩn theo giới, nhóm tuổi, chủng tộc trên năm kiểm định ngoài; "
+            "theo học vấn và tình trạng việc làm trong [tài liệu huấn luyện](docs/02_huan_luyen_va_kiem_dinh.md).",
+            "",
+            _figure("15_subgroups.png", "Kết quả theo từng nhóm người trên năm kiểm định ngoài"), "",
+        ]
+        return lines
+    made = _older("reports", m)
+    sensitivity = ("- **Phân tích độ nhạy** (bỏ nhóm biến môi trường, thêm các nhóm biến đã loại) và tỉ số chênh của từng "
+                   "yếu tố môi trường "
+                   + (f"mới làm trên bộ SMART ({made}); chưa chạy lại cho mô hình toàn quốc. Bộ toàn quốc không giữ "
+                      "các cột học vấn, thuốc đang dùng hay sức khỏe tự đánh giá, nên một số tập biến của phân tích đó "
+                      "không dựng lại được." if made and not m.get("environment_evidence")
+                      else "nằm ở [báo cáo độ nhạy](reports/sensitivity_report.md)."))
+    # Lần 13 (docs/05) chấm đúng mô hình này chỉ khi engine là ứng viên của lần đó; bản học lại sau thì không.
+    finalist = is_national_finalist(m)
+    scored = "mô hình này" if finalist else "một ứng viên toàn quốc trước mô hình này"
+    cluster = (f"; lần 13 chỉ tính nó cho chênh lệch với {_previous(m)}" if finalist else "")
+    return [
         "## Kiểm định khắt khe đến đâu",
         "",
-        f"- **Năm {m['test_year']} bị khóa.** Không tham gia huấn luyện, tinh chỉnh, chọn mô hình hay chọn ngưỡng; chỉ mở "
-        "ra để chấm mô hình đã chốt.",
-        f"- **Chia theo vùng, không chia theo người.** Kiểm định chéo nhóm theo {m['n_areas_train']} vùng đô thị, vì biến "
-        "môi trường giống nhau trong cả một vùng - chia ngẫu nhiên sẽ rò rỉ.",
-        "- **Luật chọn viết trước.** Mô hình triển khai phải thuộc họ cây; trong bậc thang ràng buộc đơn điệu, mức chặt "
-        "nhất không kém quá 0,001 AUC-PR được chọn; học sâu và ghép mô hình chỉ làm đối chứng.",
-        "- **Khoảng tin cậy ở mọi con số.** Bootstrap cho từng thước đo, kèm khoảng tin cậy lấy mẫu lại theo vùng đô thị "
-        "cho các thước đo chính của năm 2025; bootstrap theo cụm vùng cho các phép so sánh tập biến.",
-        "- **Phân tích độ nhạy.** Bỏ nhóm biến môi trường, thêm các nhóm biến đã loại (kinh tế - xã hội, thuốc đang dùng, "
-        "hệ quả của đột quỵ) để biết mỗi quyết định thiết kế tốn bao nhiêu điểm.",
-        "- **Soi theo từng nhóm người.** Độ nhạy và hiệu chuẩn theo giới, nhóm tuổi, chủng tộc trên năm kiểm định ngoài; "
-        "theo học vấn và tình trạng việc làm trong [tài liệu huấn luyện](docs/02_huan_luyen_va_kiem_dinh.md).",
+        f"- **Năm {year} không dùng để học.** Không tham gia huấn luyện, tinh chỉnh tham số hay chọn ngưỡng. Nhưng nó "
+        "đã được nhìn khi chọn mô hình: lần 11 chấm trên năm này một bản học toàn quốc cùng thuật toán với tham số cũ; "
+        f"lần 13 chấm {scored} để quyết định thay mô hình SMART trước đó, theo luật viết trước khi chấm, rồi đo thêm "
+        f"vài con số mà không đổi luật ([docs/05]({HISTORY_DOC}), lần 11 và 13). Vì thế năm {year} không còn hoàn toàn "
+        "chưa được nhìn.",
+        f"- **Chia theo bang, không chia theo người.** Kiểm định chéo nhóm theo {m['n_areas_train']} {areas}, vì số đo "
+        "môi trường giống nhau trong cả một bang - chia ngẫu nhiên sẽ rò rỉ.",
+        "- **Luật viết trước.** Ở vòng 2 trên dữ liệu toàn quốc, mức ràng buộc thêm tuổi chỉ được ưu tiên nếu kém không "
+        "quá 0,001 AUC-PR (nó bị loại), tham số mới chỉ được nhận nếu AUC-PR ngoài fold cao hơn (được nhận). Luật thay "
+        "mô hình ở lần 13 cũng viết trước, nhưng không đòi mức chênh tối thiểu.",
+        f"- **Khoảng tin cậy.** Bootstrap lấy mẫu lại từng hồ sơ cho các thước đo chính của năm {year}. Khoảng tin cậy "
+        f"lấy mẫu lại theo {area} cho chính các thước đo này chưa tính{cluster}.",
+        sensitivity,
+        f"- **Soi theo từng nhóm người.** Độ nhạy và hiệu chuẩn theo giới, nhóm tuổi, chủng tộc trên năm {year} (hình "
+        "dưới); người đang đi làm ở mục Giới hạn. Theo học vấn chưa soi được: bộ toàn quốc không giữ cột học vấn.",
         "",
         _figure("15_subgroups.png", "Kết quả theo từng nhóm người trên năm kiểm định ngoài"), "",
     ]
-    return lines
 
 
 def _limits(m: dict[str, Any]) -> list[str]:
+    environment = (f"- Môi trường đo ở cấp bang, không phải phơi nhiễm cá nhân: {STATE_ENVIRONMENT}."
+                   if is_national(m) else "- Môi trường đo ở cấp vùng đô thị, không phải phơi nhiễm cá nhân.")
     return [
         "## Giới hạn, nói thẳng",
         "",
@@ -389,11 +536,12 @@ def _limits(m: dict[str, Any]) -> list[str]:
         "10 năm tới. Dùng để xếp thứ tự mời khám, không để chẩn đoán.",
         "- Dữ liệu là người trưởng thành ở Hoa Kỳ tự khai qua điện thoại. Trước khi dùng cho người lao động Việt Nam cần "
         "một đợt kiểm định tại chỗ; số đo môi trường ngoài khoảng dữ liệu huấn luyện được phần mềm cảnh báo.",
-        "- Môi trường đo ở cấp vùng đô thị, không phải phơi nhiễm cá nhân.",
+        environment,
         f"- Khảo sát chỉ gặp được người còn sống sau đột quỵ: {_n(m['train_strokes'] + m['test_strokes'])} ca ở đây là "
         "những người sống sót và trả lời được phỏng vấn.",
         *_age_limit(m),
         *_workforce_limit(m),
+        *_race_limit(m),
         "",
     ]
 
@@ -407,42 +555,50 @@ def _table(name: str):
 
 
 def _workforce_limit(m: dict[str, Any]) -> list[str]:
-    """Giới hạn với người đang đi làm và độ lệch hiệu chuẩn theo chủng tộc, đọc từ các bảng năm 2025."""
-    lines = []
-    jobs, versus = _table("test_2025_by_employment.csv"), _table("test_2025_employed_vs_age.csv")
-    if jobs is not None:
-        rows = jobs.set_index("group")
-        if "Đang đi làm (1-2)" in rows.index:
-            row = rows.loc["Đang đi làm (1-2)"]
-            line = (f"- Con số {pct(rows.iloc[0]['recall'], 0)} là trên mọi người trưởng thành, phần lớn ca đột quỵ nằm ở "
-                    f"người đã nghỉ hưu hoặc không thể làm việc. Với người đang đi làm, cùng ngưỡng chỉ đưa "
-                    f"{pct(row['recall'], 0)} số ca vào diện mời khám (mời {pct(row['invite_share'], 0)} danh sách), và "
-                    f"điểm số cao hơn tỉ lệ thật khoảng {vi_number(1 / row['observed_expected'], 1)} lần.")
-            if versus is not None and len(versus) > 1:
-                young = versus.iloc[1]
-                line += (f" Thứ tự mời vẫn có giá trị: ở người đi làm 18-64 tuổi, cùng số người mời, mô hình tìm "
-                         f"{_n(young['found_model'])} ca so với {_n(young['found_age_only'])} ca của cách xếp theo tuổi.")
-            employed = (m.get("threshold_sets") or {}).get("employed")
-            if employed:
-                mine = employed["test"]
-                line += (f" Vì thế mỗi đợt khám chọn được bộ ngưỡng riêng cho người đang đi làm (mặc định cho đợt mới, "
-                         f"mời từ {pct(employed['screening'])}): trên người đang đi làm năm {m['test_year']} bộ này tìm "
-                         f"{pct(mine['recall'], 0)} số ca, đổi lại phải mời {pct(mine['invite_share'], 0)} danh sách và "
-                         f"cứ khoảng {_n(round(1 / mine['precision']))} người được mời mới có 1 người từng đột quỵ.")
-            lines.append(line)
-    races = _table("test_2025_by_race.csv")
-    if races is not None:
-        high = races[races["observed_expected"] > 1.2].sort_values("observed_expected", ascending=False)
-        if len(high):
-            def short(name: str) -> str:            # "Da đen, không gốc Hispanic" -> "da đen" (giữ hoa tên riêng)
-                head = name.split(",")[0]
-                return head[0].lower() + head[1:]
+    """Giới hạn với người đang đi làm, đọc từ bộ ngưỡng lưu trong metadata của chính mô hình đang dùng."""
+    employed = (m.get("threshold_sets") or {}).get("employed") or {}
+    general, own = employed.get("test_with_general"), employed.get("test")
+    if not general:
+        return []
+    year = m["test_year"]
+    line = (f"- Con số {pct(m['test_at_screening']['recall'], 0)} là trên mọi người trưởng thành; người đang đi làm "
+            f"(làm công hoặc tự làm chủ) chỉ chiếm {_n(general['strokes'])} trong {_n(m['test_strokes'])} ca năm {year}. "
+            f"Với người đang đi làm, ngưỡng chung chỉ đưa {pct(general['recall'], 0)} số ca vào diện mời khám (mời "
+            f"{pct(general['invite_share'], 0)} danh sách), và điểm số cao hơn tỉ lệ thật khoảng "
+            f"{vi_number(1 / general['observed_expected'], 1)} lần.")
+    if own:
+        line += (f" Vì thế mỗi đợt khám chọn được bộ ngưỡng riêng cho người đang đi làm (mặc định cho đợt mới, "
+                 f"mời từ {pct(employed['screening'])}): trên người đang đi làm năm {year} bộ này tìm "
+                 f"{pct(own['recall'], 0)} số ca, đổi lại phải mời {pct(own['invite_share'], 0)} danh sách và "
+                 f"cứ khoảng {_n(round(1 / own['precision']))} người được mời mới có 1 người từng đột quỵ.")
+    if not m.get("baselines"):
+        line += " Phép so với cách xếp theo tuổi ở nhóm này chưa tính lại cho mô hình đang triển khai."
+    return [line]
 
-            named = ", ".join(f"{short(row.group)} ({vi_number(row.observed_expected, 2)})"
-                              for row in high.head(3).itertuples())
-            lines.append(f"- Điểm số thấp hơn tỉ lệ thật ở một số nhóm chủng tộc (quan sát / kỳ vọng: {named}): "
-                         "thứ tự xếp trong từng nhóm vẫn tốt, nhưng con số tuyệt đối của các nhóm này bị đánh giá thấp.")
-    return lines
+
+def _race_limit(m: dict[str, Any], table=None) -> list[str]:
+    """Nhóm chủng tộc mà điểm số thấp hơn tỉ lệ thật, đọc từ bảng phân nhóm của chính mô hình đang dùng.
+
+    ``subgroups_test.csv`` do bước huấn luyện viết; chỉ dùng khi ``same_predictions`` xác nhận nó là của engine này.
+    """
+    table = _table("subgroups_test.csv") if table is None else table
+    if not same_predictions(m, table, "Giới"):
+        return []
+    races = table[table["dimension"] == "Chủng tộc"]
+    named = races[(races["group"].map(race_label) != races["group"].astype(str)) & (races["strokes"] >= MIN_GROUP_STROKES)
+                  & (races["observed_expected"] > 1.2)].sort_values("observed_expected", ascending=False)
+    if named.empty:
+        return []
+
+    def short(name: str) -> str:            # "Da đen, không gốc Hispanic" -> "da đen" (giữ hoa tên riêng)
+        head = name.split(",")[0]
+        return head[0].lower() + head[1:]
+
+    listed = ", ".join(f"{short(race_label(row.group))} {vi_number(row.observed_expected, 2)} ({_n(row.strokes)} ca)"
+                       for row in named.itertuples())
+    return [f"- Điểm số thấp hơn tỉ lệ thật ở một số nhóm chủng tộc (quan sát / kỳ vọng năm {m['test_year']}: "
+            f"{listed}): thứ tự xếp trong từng nhóm vẫn tốt, nhưng con số tuyệt đối của các nhóm này bị đánh giá thấp. "
+            "Chủng tộc không phải đầu vào của mô hình."]
 
 
 def _age_limit(m: dict[str, Any]) -> list[str]:
@@ -459,12 +615,32 @@ def _age_limit(m: dict[str, Any]) -> list[str]:
         f"trên {_n(audit['n'])} hồ sơ đổi nhóm.{tried}"]
 
 
-def _sources() -> list[str]:
+def _sources(m: dict[str, Any]) -> list[str]:
+    if is_national(m):
+        data = [
+            f"- CDC - Behavioral Risk Factor Surveillance System (BRFSS), dữ liệu khảo sát hằng năm toàn quốc (tệp LLCP), "
+            f"{_survey_years(m)}.",
+            "- US EPA - AirData (Air Quality System), 2016-2024.",
+            f"- Lịch sử: mô hình SMART dùng trước ngày {_vi_date(str(m['trained_on']))} học từ CDC - SMART: BRFSS City "
+            "and County Data (chỉ vùng đô thị), cùng các năm khảo sát; mô hình đang triển khai không học từ bộ này "
+            f"([docs/05]({HISTORY_DOC}), lần 2 và 11).",
+        ]
+    else:
+        data = ["- CDC - SMART: BRFSS City and County Data, 2019, 2021, 2023, 2025.",
+                "- US EPA - AirData (Air Quality System), 2016-2024."]
+    made = _older("reports", m)
+    if made:
+        reports = (f"[Model card](reports/model_card.md) mô tả mô hình đang triển khai. Các báo cáo khám phá dữ liệu, xử "
+                   f"lý mất cân bằng, [phân tích độ nhạy](reports/sensitivity_report.md) và giải thích mô hình trong "
+                   f"[`reports/`](reports) làm ngày {made} cho {_previous(m)}, chưa chạy lại. ")
+    else:
+        reports = ("Báo cáo chi tiết từng giai đoạn nằm trong [`reports/`](reports): khám phá dữ liệu, xử lý mất cân "
+                   "bằng, [model card](reports/model_card.md), [phân tích độ nhạy](reports/sensitivity_report.md), giải "
+                   "thích mô hình. ")
     return [
         "## Nguồn",
         "",
-        "- CDC - SMART: BRFSS City and County Data, 2019, 2021, 2023, 2025.",
-        "- US EPA - AirData (Air Quality System), 2016-2024.",
+        *data,
         "- Bushnell và cs. (2024). *Guideline for the Primary Prevention of Stroke*. Stroke 55:e344–e424.",
         "- Rajagopalan và cs. (2020). *Personal-Level Protective Actions Against Particulate Matter Air Pollution "
         "Exposure*. Circulation 142(23).",
@@ -472,18 +648,18 @@ def _sources() -> list[str]:
         "studies*. Environmental Research.",
         "- Ke và cs. (2017) LightGBM · Gorishniy và cs. (2021) FT-Transformer · Lundberg, Lee (2017) SHAP.",
         "",
-        "Báo cáo chi tiết từng giai đoạn nằm trong [`reports/`](reports): khám phá dữ liệu, xử lý mất cân bằng, "
-        "[model card](reports/model_card.md), [phân tích độ nhạy](reports/sensitivity_report.md), giải thích mô hình. "
-        "Tài liệu kỹ thuật nằm trong [`docs/`](docs): [dữ liệu và đặc trưng](docs/01_du_lieu_va_dac_trung.md), "
+        reports
+        + "Tài liệu kỹ thuật nằm trong [`docs/`](docs): [dữ liệu và đặc trưng](docs/01_du_lieu_va_dac_trung.md), "
         "[huấn luyện và kiểm định](docs/02_huan_luyen_va_kiem_dinh.md), [web và quy trình](docs/03_web_va_quy_trinh.md), "
-        "[tài liệu tham khảo](docs/04_tai_lieu_tham_khao.md), [tổng kết mọi lần huấn luyện](docs/05_tong_ket_cac_lan_huan_luyen.md).",
+        f"[tài liệu tham khảo](docs/04_tai_lieu_tham_khao.md), [tổng kết mọi lần huấn luyện]({HISTORY_DOC}).",
         "",
     ]
 
 
 def build(metadata: dict[str, Any], tests: int | None = None) -> str:
     parts = [_hero(metadata, tests), _pitch(metadata), _then_and_now(metadata), _results(metadata), _beats_age(metadata),
-             _models(metadata), _environment(metadata), _explain(), _web(), _rigor(metadata), _limits(metadata), _sources()]
+             _models(metadata), _environment(metadata), _explain(metadata), _web(metadata), _rigor(metadata),
+             _limits(metadata), _sources(metadata)]
     return "\n".join(line for part in parts for line in part).rstrip() + "\n"
 
 

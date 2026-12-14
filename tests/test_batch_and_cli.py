@@ -256,7 +256,7 @@ def test_environment_comes_from_the_row_then_the_campaign_then_the_training_medi
     used = next(notice for notice in campaign.notices if notice.startswith("Số đo môi trường khai chung"))
     assert "Bụi mịn PM2.5 25,0 µg/m³ (3 hồ sơ)" in used and "Khí NO2" in used and "Ozone" not in used
     beyond = next(notice for notice in campaign.notices if "ngoài khoảng" in notice)
-    assert "Bụi mịn PM2.5" in beyond and "4,6–11,1" in beyond and "Hoa Kỳ" in beyond and "Khí NO2" not in beyond
+    assert "Bụi mịn PM2.5" in beyond and "3,1–10,6" in beyond and "các bang Hoa Kỳ" in beyond and "Khí NO2" not in beyond
     assert "ngoài khoảng" not in " ".join(campaign.table["note"])   # chung cho cả tệp nên chỉ báo một lần
     assert not any(word in notice for notice in campaign.notices for word in TECHNICAL_WORDS)
 
@@ -390,7 +390,7 @@ def test_report_environment_block_and_plain_variant(engine, profile):
     built = report.build_report(engine, {**profile, "pm25": 30.0, "no2": float("nan")})
     rows = {name: (value, remark) for name, value, remark in built.environment_rows}
     assert list(rows) == [FEATURES[name].label for name in ENVIRONMENT_FEATURES]
-    assert "ngoài khoảng" in rows[FEATURES["pm25"].label][1]        # 30 µg/m³ vượt khoảng 4,6-11,1 đã học
+    assert "ngoài khoảng" in rows[FEATURES["pm25"].label][1]        # 30 µg/m³ vượt khoảng 3,1-10,6 đã học
     assert rows[FEATURES["no2"].label] == ("Không có số đo", report.ENVIRONMENT_MISSING)
     assert guidelines.STATUS_LABELS[guidelines.PROXY] in rows[FEATURES["ozone"].label][1]
 
@@ -491,6 +491,22 @@ def test_cli_info_works_with_minimal_metadata(model_path, capsys):
     assert "Hoa Kỳ" in printed and "Việt Nam" in printed
 
 
+@pytest.mark.parametrize(("source", "count", "unit"), [
+    ("CDC BRFSS toàn quốc, tệp LLCP các năm 2019, 2021, 2023 (thử)", 54, ("bang và lãnh thổ", "bang")),
+    ("CDC SMART BRFSS 2019-2023 (thử)", 137, ("vùng đô thị", "vùng đô thị")),
+])
+def test_cli_info_names_the_fold_unit_of_the_engines_own_data(engine, monkeypatch, capsys, source, count, unit):
+    """Bộ toàn quốc chia fold theo bang, bộ SMART cũ theo vùng đô thị: lấy theo nguồn dữ liệu ghi trong engine."""
+    meta = {**engine.metadata, "data_source": source, "n_train": 1000, "dev_years": [2019, 2021, 2023],
+            "n_areas_train": count, "cv": {"auc_pr_mean": 0.17, "auc_pr_std": 0.01, "roc_auc_mean": 0.8,
+                                           "roc_auc_std": 0.01}}
+    monkeypatch.setattr(engine, "metadata", meta)
+    monkeypatch.setattr(cli, "_load_engine", lambda args: engine)
+    assert cli.main(["info"]) == 0
+    printed = capsys.readouterr().out
+    assert f"{count} {unit[0]}" in printed and f"(các fold tách theo {unit[1]})" in printed
+
+
 def test_cli_check_needs_the_model_but_not_the_training_data(model_path, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "_missing_packages", lambda packages: [])
     monkeypatch.setattr(agent, "has_credentials", lambda: False)
@@ -500,6 +516,23 @@ def test_cli_check_needs_the_model_but_not_the_training_data(model_path, tmp_pat
     assert "LightGBM (test)" in printed and "khong_co.parquet" in printed and "THIẾU" not in printed
     assert cli.main(["check", "--model", str(tmp_path / "khong_co.joblib")]) == 1
     assert "Chưa có mô hình" in capsys.readouterr().out
+
+
+def test_cli_check_names_the_python_versions_the_pinned_scikit_learn_installs_on():
+    """scikit-learn==1.5.0 (bản đã lưu mô hình) chỉ có gói cài sẵn tới Python 3.12.
+
+    Lệnh check, pyproject.toml và requirements.txt phải nói cùng một khoảng phiên bản.
+    """
+    assert cli._python_check((3, 9, 18)) == (False, "Python 3.9.18 (cần 3.10 đến 3.12)")
+    assert cli._python_check((3, 12, 4)) == (True, "Python 3.12.4 (cần 3.10 đến 3.12)")
+    ok, text = cli._python_check((3, 13, 0))
+    assert ok is None and "scikit-learn 1.5.0" in text and "3.10 đến 3.12" in text   # lưu ý, không chặn
+    tomllib = pytest.importorskip("tomllib")
+    pyproject = tomllib.loads((config.PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert pyproject["requires-python"] == ">=3.10,<3.13"
+    assert "scikit-learn==1.5.0" in pyproject["dependencies"]
+    requirements = (config.PROJECT_ROOT / "requirements.txt").read_text(encoding="utf-8").split()
+    assert "scikit-learn==1.5.0" in requirements
 
 
 def test_cli_app_serves_the_web_app_and_pipeline_runs_the_steps_in_order(tmp_path, monkeypatch, capsys):
@@ -534,4 +567,9 @@ def test_cli_app_serves_the_web_app_and_pipeline_runs_the_steps_in_order(tmp_pat
     assert cli.main(["pipeline", "--steps", "explain", "train", "--trials", "3"]) == 0
     assert ran == [("training", False), ("explain_report", False)] and config.OPTUNA_TRIALS == 3
     monkeypatch.setattr(config, "DATASET_PATH", tmp_path / "khong_co.parquet")
-    assert cli.main(["pipeline"]) == 2 and "scripts/01_build_dataset.py" in capsys.readouterr().err
+    capsys.readouterr()
+    assert cli.main(["pipeline"]) == 2
+    error = capsys.readouterr().err
+    # Chỉ scripts/01b_build_national.py dựng được bộ đang dùng; 01_build_dataset.py dựng bộ SMART cũ.
+    assert "scripts/01b_build_national.py" in error and "data/raw/brfss_national/" in error
+    assert "LLCP{năm}XPT.zip" in error and "01_build_dataset" not in error

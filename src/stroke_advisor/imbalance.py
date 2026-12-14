@@ -4,8 +4,8 @@ Câu hỏi: với khoảng 3-4% hồ sơ từng đột quỵ, nên huấn luyệ
 lại (SMOTE / giảm mẫu lớp đa số)?
 
 Cách so sánh: cùng một bộ học tham chiếu (LightGBM tham số mặc định), cùng các fold kiểm định chéo **chia theo
-vùng đô thị**, chỉ thay đổi chiến lược. Phép so sánh chạy trên một mẫu con ngẫu nhiên cố định của dữ liệu phát
-triển (2019-2023); năm 2025 không tham gia.
+vùng** (bang ở bộ toàn quốc đang dùng), chỉ thay đổi chiến lược. Phép so sánh chạy trên một mẫu con ngẫu nhiên cố
+định của dữ liệu phát triển (2019-2023); năm 2025 không tham gia.
 
 Luật quyết định được ấn định TRƯỚC khi xem số (xem :func:`choose_strategy`):
 
@@ -59,9 +59,7 @@ def _development(path: Path | str) -> pd.DataFrame:
     """Dữ liệu phát triển, chỉ nạp các cột cần cho phép so sánh (đặc trưng, nhãn, vùng, năm)."""
     path = Path(path)
     if not path.exists():
-        raise FileNotFoundError(
-            f"Chưa có {path}. Chạy: python scripts/00_download_data.py rồi python scripts/01_build_dataset.py"
-        )
+        raise FileNotFoundError(f"Chưa có {path}. {config.BUILD_DATASET_HINT}")
     frame = pd.read_parquet(path, columns=[*FEATURE_NAMES, TARGET, GROUP_COLUMN, YEAR_COLUMN])
     return frame[frame[YEAR_COLUMN].isin(config.DEV_YEARS)].reset_index(drop=True)
 
@@ -233,15 +231,15 @@ def write_report(table: pd.DataFrame, decision: dict[str, Any], sample: dict[str
             f"toàn bộ {_n(sample['development_rows'])} hồ sơ phát triển ({years})" if whole else
             f"mẫu con ngẫu nhiên cố định {_n(sample['rows'])} hồ sơ (hạt giống {config.RANDOM_STATE}) rút từ "
             f"{_n(sample['development_rows'])} hồ sơ phát triển ({years})"
-        ) + f": {_n(sample['strokes'])} ca từng đột quỵ, {_n(sample['areas'])} vùng đô thị. "
+        ) + f": {_n(sample['strokes'])} ca từng đột quỵ, {_n(sample['areas'])} bang và lãnh thổ. "
         + ("" if whole else "Dùng mẫu con vì phép so sánh phải huấn luyện lại "
            f"{len(table)} chiến lược × {sample['folds']} fold và SMOTE phải tìm láng giềng gần nhất cho mọi ca dương "
            "tính; kết luận vì thế là kết luận *trên mẫu con này*, không phải trên toàn bộ dữ liệu. ")
         + f"Khảo sát năm {config.TEST_YEAR} (kiểm định ngoài) không tham gia.",
         f"- **Bộ học tham chiếu:** {decision['reference_model']} với tham số mặc định cố định, giống nhau cho mọi "
         "chiến lược (không tinh chỉnh riêng cho chiến lược nào).",
-        f"- **Kiểm định chéo:** {sample['folds']} fold phân tầng theo nhãn và *chia theo vùng đô thị* - mỗi vùng "
-        "nằm trọn trong một fold, nên mỗi fold chấm điểm trên những vùng mô hình chưa thấy. Mọi chiến lược dùng "
+        f"- **Kiểm định chéo:** {sample['folds']} fold phân tầng theo nhãn và *chia theo bang* - mỗi bang "
+        "nằm trọn trong một fold, nên mỗi fold chấm điểm trên những bang mô hình chưa thấy. Mọi chiến lược dùng "
         "đúng cùng các fold.",
         "- **Không rò rỉ:** bước lấy mẫu lại nằm trong pipeline nên chỉ tác động lên phần huấn luyện của mỗi "
         "fold; phần kiểm định luôn giữ phân bố gốc. Trọng số lớp được thực hiện bằng trọng số mẫu \"balanced\".",

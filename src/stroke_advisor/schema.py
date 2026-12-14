@@ -19,7 +19,7 @@ from .formatting import vi_number
 
 TARGET = "stroke"
 ID_COLUMN = "id"
-GROUP_COLUMN = "cbsa"     # vùng đô thị (CBSA) nơi người trả lời sống - đơn vị chia fold khi kiểm định chéo
+GROUP_COLUMN = "cbsa"     # đơn vị chia fold: mã bang (FIPS) ở bộ toàn quốc, mã vùng đô thị ở bộ SMART cũ
 YEAR_COLUMN = "year"      # năm khảo sát - đơn vị tách tập kiểm định ngoài
 
 GROUP_BASIC = "Thông tin cơ bản"
@@ -150,33 +150,40 @@ _FEATURE_LIST: tuple[Feature, ...] = (
         help="Trong 30 ngày qua có tập thể dục hay vận động ngoài công việc (đi bộ, chạy, làm vườn...).",
         group=GROUP_LIFESTYLE, modifiable=True,
     ),
+    # Khoảng đã học của 5 số đo môi trường: phân vị 0,5 và 99,5 trên từng hồ sơ của các năm phát triển (2019, 2021,
+    # 2023) trong bộ đang dùng (config.DATASET_PATH, môi trường theo bang), làm tròn ra ngoài tới 1 chữ số thập phân
+    # (cận dưới làm tròn xuống, cận trên làm tròn lên). Không dùng năm 2025. Môi trường đo theo bang nên mỗi bang-năm
+    # là một khối hàng nghìn hồ sơ cùng một số đo, và phân vị 99,5 rơi đúng vào số đo của một khối như vậy (ví dụ ngày
+    # không khí xấu 10,947% của California 2019, 11.388 hồ sơ): làm tròn cận trên xuống sẽ coi cả bang-năm đó là
+    # "ngoài khoảng đã học". Mức trung bình bang hẹp hơn số đo của từng vùng đô thị: bộ SMART cũ có tới 52,6% ngày
+    # không khí xấu.
     NumericFeature(
         name="pm25", label="Bụi mịn PM2.5", unit="µg/m³", minimum=0, maximum=150, default=7.5, step=0.1,
-        train_min=4.6, train_max=11.1,
+        train_min=3.1, train_max=10.6,
         help="Nồng độ PM2.5 trung bình năm tại nơi sống (trung bình 3 năm gần nhất). Để trống nếu không có số đo.",
         group=GROUP_ENVIRONMENT, nullable=True,
     ),
     NumericFeature(
         name="ozone", label="Ozone mặt đất", unit="ppb", minimum=0, maximum=150, default=41.0, step=0.5,
-        train_min=11.0, train_max=51.0,
+        train_min=11.2, train_max=48.6,
         help="Trung bình năm của nồng độ ozone 8 giờ lớn nhất mỗi ngày. Để trống nếu không có số đo.",
         group=GROUP_ENVIRONMENT, nullable=True,
     ),
     NumericFeature(
         name="no2", label="Khí NO2", unit="ppb", minimum=0, maximum=100, default=9.0, step=0.5,
-        train_min=1.7, train_max=18.9,
+        train_min=0.8, train_max=15.4,
         help="Nồng độ NO2 trung bình năm (chủ yếu từ giao thông). Để trống nếu không có số đo.",
         group=GROUP_ENVIRONMENT, nullable=True,
     ),
     NumericFeature(
         name="unhealthy_days", label="Ngày không khí xấu", unit="% số ngày", minimum=0, maximum=100, default=2.0,
-        step=0.5, train_min=0.0, train_max=52.6,
+        step=0.5, train_min=0.0, train_max=11.0,
         help="Tỉ lệ số ngày trong năm có chỉ số AQI trên 100. Để trống nếu không có số đo.",
         group=GROUP_ENVIRONMENT, nullable=True,
     ),
     NumericFeature(
         name="temperature", label="Nhiệt độ trung bình năm", unit="°C", minimum=-10, maximum=40, default=12.5,
-        step=0.5, train_min=3.5, train_max=27.4,
+        step=0.5, train_min=-2.1, train_max=23.2,
         help="Nhiệt độ không khí trung bình năm tại nơi sống. Để trống nếu không có số đo.",
         group=GROUP_ENVIRONMENT, nullable=True,
     ),
@@ -455,9 +462,11 @@ def from_ordinal(matrix: np.ndarray) -> pd.DataFrame:
 
 
 # --- Hồ sơ mẫu để dùng thử nhanh trên giao diện -------------------------------
+# Không khí "ô nhiễm" vẫn nằm trong khoảng đã học (gần phân vị 99 của dữ liệu phát triển), để hồ sơ mẫu không kèm
+# cảnh báo ngoài khoảng; PM2.5 và NO2 vượt mức của khuyến cáo nên vẫn có lời khuyên giảm phơi nhiễm.
 _CLEAN_AIR = {"pm25": 5.5, "ozone": 38.0, "no2": 5.0, "unhealthy_days": 0.5, "temperature": 12.0}
 _TYPICAL_AIR = {"pm25": 7.5, "ozone": 41.0, "no2": 9.0, "unhealthy_days": 2.0, "temperature": 12.5}
-_POLLUTED_AIR = {"pm25": 10.8, "ozone": 47.0, "no2": 17.0, "unhealthy_days": 18.0, "temperature": 18.0}
+_POLLUTED_AIR = {"pm25": 10.4, "ozone": 46.0, "no2": 13.0, "unhealthy_days": 9.5, "temperature": 17.5}
 
 SAMPLE_PROFILES: dict[str, dict[str, Any]] = {
     "Nữ 35 tuổi, không bệnh nền, không khí sạch": {

@@ -20,7 +20,7 @@ RUN apt-get update \
 WORKDIR /app
 
 # Gói được cài kiểu editable: mã nguồn ở /app/src và mô hình ở /app/models, đúng chỗ config.py tìm.
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY src ./src
 RUN pip install -e ".[web]"
 

@@ -17,7 +17,7 @@ import pytest
 
 from stroke_advisor import agent, config, guidelines
 from stroke_advisor.agent import Notice, StrokeAdvisor, ToolEvent
-from stroke_advisor.formatting import in_100, pct, relative_to_average
+from stroke_advisor.formatting import in_100, pct, relative_to_average, vi_number
 from stroke_advisor.prediction_engine import (
     CAUTION_AGAINST_GUIDELINE,
     CAUTION_NO_RESPONSE,
@@ -186,11 +186,11 @@ def test_what_if_reports_the_effect_of_each_factor_alone(engine, profile):
 
 
 def test_what_if_flags_values_outside_the_training_data(engine, profile):
-    """Mô hình học từ các vùng đô thị Hoa Kỳ: PM2.5 của nhiều thành phố châu Á nằm ngoài khoảng đã học."""
+    """Mô hình học từ số đo trung bình của các bang Hoa Kỳ: PM2.5 của nhiều thành phố châu Á nằm ngoài khoảng đã học."""
     result = engine.what_if(profile, {"pm25": 35})
     (caution,) = [item for item in result.cautions if item.kind == CAUTION_OUT_OF_RANGE]
-    assert caution.feature == "pm25" and "35,0 µg/m³" in caution.text and "4,6–11,1 µg/m³" in caution.text
-    assert "vùng đô thị Hoa Kỳ" in caution.text
+    assert caution.feature == "pm25" and "35,0 µg/m³" in caution.text and "3,1–10,6 µg/m³" in caution.text
+    assert "các bang Hoa Kỳ" in caution.text and "đô thị" not in caution.text
     assert caution.text in result.to_dict()["cautions"]
     assert CAUTION_OUT_OF_RANGE not in _kinds(engine.what_if(profile, {"pm25": 9}))
     # Tuổi được chặn ở 80 chứ không nằm ngoài khoảng: không báo "ngoài dữ liệu" cho người 95 tuổi.
@@ -254,7 +254,7 @@ def test_tool_result_names_the_kind_of_every_caution(engine, profile):
     position = undone.result["caution_kinds"].index("unreachable:hypertension")
     assert "chưa từng được chẩn đoán tăng huyết áp" in undone.result["cautions"][position]
     position = polluted.result["caution_kinds"].index("out_of_range:pm25")
-    assert "4,6–11,1 µg/m³" in polluted.result["cautions"][position]
+    assert "3,1–10,6 µg/m³" in polluted.result["cautions"][position]
     assert not any(kind.startswith(("unreachable", "out_of_range")) for kind in lighter.result["caution_kinds"])
 
     sent_back = [block["content"] for block in advisor.client.calls[1]["messages"][-1]["content"]]
@@ -281,7 +281,8 @@ def test_environment_scenarios_carry_the_exposure_note(engine, profile):
 def test_system_prompt_says_what_the_number_is_and_is_not():
     prompt = agent.SYSTEM_PROMPT
     assert "đã từng được bác sĩ cho biết mình bị đột quỵ" in prompt
-    assert "khảo sát cắt ngang ở người trưởng thành tại các vùng đô thị Hoa Kỳ" in prompt
+    assert "khảo sát cắt ngang ở người trưởng thành tại các bang và vùng lãnh thổ Hoa Kỳ" in prompt
+    assert "đô thị" not in prompt and "dữ liệu toàn quốc hằng năm của CDC BRFSS" in prompt
     assert "không phải xác suất người này sẽ bị đột quỵ" in prompt
     assert "điểm sàng lọc để xếp ưu tiên mời khám: không phải chẩn đoán, không phải dự báo" in prompt
     assert "nguy cơ 10 năm" in prompt and "trong X năm tới" in prompt   # trợ lý không bịa khung thời gian
@@ -315,8 +316,8 @@ def test_system_prompt_says_what_to_do_with_every_kind_of_caution():
         assert f"+ {kind}:" in prompt
     assert "Mỗi lưu ý đều phải được nói lại với người dùng" in prompt
     assert "chẩn đoán đã có không mất đi" in prompt                 # unreachable
-    assert "PM2.5 trên khoảng 11 µg/m³" in prompt                   # out_of_range
-    assert FEATURES["pm25"].train_max == pytest.approx(11.1)        # con số trong lời dặn khớp lược đồ
+    # out_of_range: con số trong lời dặn phải là cận trên của khoảng đã học trong lược đồ.
+    assert f"PM2.5 trên {vi_number(FEATURES['pm25'].train_max, 1)} µg/m³" in prompt
     for key in ("doi_chieu_khuyen_cao", "co_the_tac_dong", "cautions", "caution_kinds",
                 "yeu_to_ngoai_khoang_du_lieu_huan_luyen"):
         assert key in prompt                                        # lời dặn dùng đúng tên trường được gửi đi
@@ -354,7 +355,7 @@ def test_context_uses_the_same_numbers_as_the_screen(engine):
         assert relative_to_average(assessment.ratio_to_average) in context
         assert f'"nguong_sang_loc": "{pct(engine.thresholds["screening"])}"' in context
         assert f'"muc_nen": "{pct(explanation.base_value)}"' in context
-        assert "4,6–11,1 µg/m³" in context                         # giới hạn của dữ liệu huấn luyện
+        assert "3,1–10,6 µg/m³" in context                         # giới hạn của dữ liệu huấn luyện
         assert "18–100 tuổi (mô hình coi mọi giá trị từ 80 tuổi trở lên như nhau)" in context
         data = _context_data(context)
         assert len(data["ho_so"]) == len(data["ho_so_gia_tri_goc_cho_cong_cu"]) == len(FEATURE_NAMES) == 19
@@ -433,7 +434,7 @@ def test_context_lists_profile_values_outside_the_training_data(engine, profile)
 
     assert out_of_range(profile) == []
     (entry,) = out_of_range({**profile, "pm25": 35.0})             # mức thường gặp ở nhiều thành phố châu Á
-    assert entry.startswith("Bụi mịn PM2.5: 35,0 µg/m³ nằm ngoài khoảng mô hình đã học (4,6–11,1 µg/m³)")
+    assert entry.startswith("Bụi mịn PM2.5: 35,0 µg/m³ nằm ngoài khoảng mô hình đã học (3,1–10,6 µg/m³)")
     assert "kém tin cậy" in entry
 
 

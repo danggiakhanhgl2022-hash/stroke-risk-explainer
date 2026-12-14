@@ -2,10 +2,11 @@
 
 Ba câu hỏi, ba phép thử tách biệt - không phép nào được dùng để chọn mô hình:
 
-1. **Khả năng dự đoán.** Cùng một thuật toán (LightGBM tham số mặc định), cùng các fold theo vùng đô thị và cùng
-   năm kiểm định ngoài 2025; chỉ thay *tập biến*. Chênh lệch được đo trên cùng các hồ sơ, khoảng tin cậy lấy
-   mẫu lại *theo vùng* (biến môi trường là biến cấp vùng, các hồ sơ cùng vùng không độc lập).
-2. **Mối liên hệ.** Hồi quy logistic có hiệu chỉnh theo yếu tố cá nhân, sai số chuẩn vững theo cụm vùng đô thị;
+1. **Khả năng dự đoán.** Cùng một thuật toán (LightGBM tham số mặc định), cùng các fold theo vùng (bang ở bộ toàn
+   quốc, vùng đô thị ở bộ SMART) và cùng năm kiểm định ngoài 2025; chỉ thay *tập biến*. Chênh lệch được đo trên cùng
+   các hồ sơ, khoảng tin cậy lấy mẫu lại *theo vùng* (biến môi trường là biến cấp vùng, các hồ sơ cùng vùng không
+   độc lập). Tập biến nào cần cột mà bộ dữ liệu đang nạp không có thì bị bỏ qua và được ghi lại (``runnable_sets``).
+2. **Mối liên hệ.** Hồi quy logistic có hiệu chỉnh theo yếu tố cá nhân, sai số chuẩn vững theo cụm vùng;
    kết quả là tỉ số chênh (OR) cho mỗi khoảng tứ phân vị (IQR) của từng chỉ số môi trường. Lặp lại trên dữ liệu
    2025 để xem kết quả có tái lập không.
 3. **Hành vi của mô hình triển khai.** Giữ nguyên hồ sơ, chỉ đổi chỉ số môi trường: nguy cơ ước tính trung bình
@@ -48,8 +49,10 @@ SES = ["x_education", "x_race", "x_married", "x_owns_home", "x_employment"]
 MEDICATION = ["x_bp_medication", "x_chol_medication"]
 CONSEQUENCES = ["x_general_health", "x_difficulty_walking"]
 SES_CONFOUNDERS = ["x_education", "x_race", "x_owns_home"]   # hiệu chỉnh trong hồi quy (không lấy việc làm: hậu quả)
+CONFOUNDER_LABELS = {"x_education": "học vấn", "x_race": "chủng tộc", "x_owns_home": "sở hữu nhà"}
 
 REFERENCE_SET = "deployed"
+REQUIRED_SETS = (REFERENCE_SET, "individual")   # hai tập mà phần tóm tắt môi trường cần; thiếu thì dừng hẳn
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,45 @@ FEATURE_SETS: tuple[FeatureSet, ...] = (
 
 def _say(message: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
+
+
+def runnable_sets(columns, sets: tuple[FeatureSet, ...] = FEATURE_SETS) -> tuple[list[FeatureSet], list[dict[str, Any]]]:
+    """Tách các tập biến chạy được trên bộ dữ liệu đang nạp và các tập phải bỏ qua vì thiếu cột.
+
+    ``columns`` là mọi cột có trong dữ liệu (đặc trưng + cột phụ ``x_*``). Bộ toàn quốc chỉ giữ ``x_race`` và
+    ``x_employment``, nên các tập cần học vấn, thuốc, bệnh khác hay sức khỏe tự đánh giá không dựng được ở đó.
+    Trả về (tập chạy được, danh sách tập bỏ qua kèm cột thiếu). Hai tập trong ``REQUIRED_SETS`` mà thiếu thì báo lỗi.
+    """
+    available = set(columns)
+    runnable: list[FeatureSet] = []
+    skipped: list[dict[str, Any]] = []
+    for spec in sets:
+        missing = [name for name in spec.columns if name not in available]
+        if missing:
+            skipped.append({"key": spec.key, "feature_set": spec.label, "missing": missing})
+        else:
+            runnable.append(spec)
+    lost = [item["key"] for item in skipped if item["key"] in REQUIRED_SETS]
+    if lost:
+        raise ValueError(f"Thiếu cột cho tập biến bắt buộc {lost}: "
+                         + "; ".join(f"{item['key']}: {', '.join(item['missing'])}" for item in skipped
+                                     if item["key"] in lost))
+    return runnable, skipped
+
+
+def split_columns(split: Split) -> list[str]:
+    """Mọi cột của một phần dữ liệu: đặc trưng của lược đồ và cột phụ (``weight``, ``x_*``)."""
+    return [*split.X.columns, *split.extra.columns]
+
+
+def available_confounders(split: Split) -> list[str]:
+    """Các biến kinh tế - xã hội dùng để hiệu chỉnh hồi quy mà bộ dữ liệu đang nạp thật sự có."""
+    return [name for name in SES_CONFOUNDERS if name in split.extra.columns]
+
+
+def _area_word() -> str:
+    """Đơn vị cụm của bộ dữ liệu đang dùng: bang (bộ toàn quốc) hay vùng đô thị (bộ SMART)."""
+    return "bang" if Path(config.DATASET_PATH).name == "national.parquet" else "vùng đô thị"
 
 
 # --- Dữ liệu -----------------------------------------------------------------
@@ -138,12 +180,22 @@ def _evaluate_set(spec: FeatureSet, dev: Split, test: Split, folds, log: Logger)
     return saved
 
 
-def feature_set_table(dev: Split, test: Split, folds, n_boot: int, log: Logger) -> pd.DataFrame:
-    """Một dòng cho mỗi tập biến; chênh lệch tính so với tập biến triển khai, trên cùng các hồ sơ."""
-    runs = {spec.key: _evaluate_set(spec, dev, test, folds, log) for spec in FEATURE_SETS}
+def feature_set_table(dev: Split, test: Split, folds, n_boot: int, log: Logger,
+                      specs: list[FeatureSet] | None = None) -> pd.DataFrame:
+    """Một dòng cho mỗi tập biến chạy được; chênh lệch tính so với tập biến triển khai, trên cùng các hồ sơ.
+
+    Tập biến thiếu cột trong dữ liệu đang nạp bị bỏ qua (in ra lý do); danh sách bỏ qua nằm ở ``table.attrs["skipped"]``.
+    """
+    if specs is None:
+        specs, skipped = runnable_sets(set(split_columns(dev)) & set(split_columns(test)))
+    else:
+        skipped = []
+    for item in skipped:
+        log(f"Bỏ qua tập biến '{item['feature_set']}': bộ dữ liệu đang dùng thiếu cột {', '.join(item['missing'])}")
+    runs = {spec.key: _evaluate_set(spec, dev, test, folds, log) for spec in specs}
     reference = runs[REFERENCE_SET]
     rows = []
-    for spec in FEATURE_SETS:
+    for spec in specs:
         run_ = runs[spec.key]
         cv, test_metrics = run_["folds"], evaluation.ranking_metrics(test.y, run_["test"])
         row: dict[str, Any] = {
@@ -166,6 +218,7 @@ def feature_set_table(dev: Split, test: Split, folds, n_boot: int, log: Logger) 
         rows.append(row)
     table = pd.DataFrame(rows).set_index("key")
     table.attrs["n_folds"] = len(folds)
+    table.attrs["skipped"] = skipped
     return table
 
 
@@ -186,7 +239,7 @@ def _adjustment_matrix(split: Split, ses: bool) -> np.ndarray:
         if name not in ("age", "bmi"):
             columns[name] = X[name].astype(str)
     if ses:
-        for name in SES_CONFOUNDERS:
+        for name in available_confounders(split):
             columns[name] = pd.Series(_codes_as_category(split.extra[name]), index=X.index).astype(str)
     dummies = pd.get_dummies(pd.DataFrame(columns), drop_first=True, dtype=np.float32)
     return dummies.to_numpy()
@@ -214,7 +267,8 @@ def odds_ratio_table(dev: Split, test: Split, log: Logger) -> pd.DataFrame:
     """OR cho mỗi IQR của từng chỉ số môi trường, theo bốn cách dựng mô hình.
 
     * ``individual``: mỗi chỉ số một mô hình, hiệu chỉnh theo yếu tố cá nhân và năm khảo sát.
-    * ``individual_ses``: thêm học vấn, chủng tộc, sở hữu nhà (kinh tế - xã hội là yếu tố gây nhiễu chính của ô nhiễm).
+    * ``individual_ses``: thêm học vấn, chủng tộc, sở hữu nhà (kinh tế - xã hội là yếu tố gây nhiễu chính của ô nhiễm);
+      chỉ những biến bộ dữ liệu đang nạp có (``available_confounders``; bộ toàn quốc chỉ có chủng tộc).
     * ``joint``: PM2.5, NO2, ozone và nhiệt độ cùng lúc (hiệu chỉnh như ``individual_ses``).
     * ``replication_2025``: như ``individual_ses`` nhưng trên dữ liệu 2025, độc lập với dữ liệu phát triển.
 
@@ -243,7 +297,9 @@ def odds_ratio_table(dev: Split, test: Split, log: Logger) -> pd.DataFrame:
     table = pd.DataFrame(rows)
     table["iqr"] = table["feature"].map(iqr)
     table["label"] = table["feature"].map(lambda name: FEATURES[name].label)
-    return table[["model", "feature", "label", "iqr", "odds_ratio", "ci_lower", "ci_upper", "p_value", "n", "areas"]]
+    table = table[["model", "feature", "label", "iqr", "odds_ratio", "ci_lower", "ci_upper", "p_value", "n", "areas"]]
+    table.attrs["confounders"] = [name for name in available_confounders(dev) if name in test.extra.columns]
+    return table
 
 
 # --- 3. Mô hình triển khai phản ứng thế nào --------------------------------------
@@ -472,7 +528,7 @@ def environment_summary(sets: pd.DataFrame, odds: pd.DataFrame, response: dict[s
 _MONOTONE_NOTE = {
     True: "Mô hình triển khai có ràng buộc đơn điệu với PM2.5, NO2 và tỉ lệ ngày không khí xấu: nó không bao giờ cho "
           "điểm thấp hơn khi không khí xấu hơn. Ozone và nhiệt độ là biến bối cảnh, không bị ràng buộc và không được "
-          "trình bày như nguyên nhân. Ngoài khoảng giá trị đã học (các vùng đô thị Hoa Kỳ), mô hình giữ nguyên mức ở "
+          "trình bày như nguyên nhân. Ngoài khoảng giá trị đã học (dữ liệu Hoa Kỳ), mô hình giữ nguyên mức ở "
           "biên và web ghi rõ điều đó.",
     False: "Mô hình triển khai **không** có ràng buộc đơn điệu, nên chiều phản ứng ở bảng trên là chiều mô hình tự học "
            "từ dữ liệu; dòng nào có tỉ lệ dưới 1 nghĩa là mô hình cho điểm thấp hơn khi chỉ số ấy cao hơn - một quan hệ "
@@ -506,6 +562,9 @@ def _odds_sentence(name: str, item: dict[str, Any]) -> str:
 def _excluded_sentence(sets: pd.DataFrame) -> str:
     """Tập biến bị loại nào thật sự nâng điểm số (khoảng tin cậy của chênh lệch nằm trên 0)?"""
     excluded = sets[sets["verdict"] == "Không dùng"]
+    if excluded.empty:
+        return ("Không tập biến bị loại nào chạy được trên bộ dữ liệu đang dùng (xem danh sách bỏ qua ở trên), nên "
+                "phần này chưa có con số.")
     raised = [row["feature_set"].lstrip("+ ") for _, row in excluded.iterrows() if row["test_delta_auc_pr_lower"] > 0]
     flat = [row["feature_set"].lstrip("+ ") for _, row in excluded.iterrows() if row["test_delta_auc_pr_lower"] <= 0]
     parts = []
@@ -517,6 +576,11 @@ def _excluded_sentence(sets: pd.DataFrame) -> str:
                  "sàng lọc người *chưa* đột quỵ, còn biến kinh tế - xã hội thì biến điểm nguy cơ thành điểm hoàn cảnh. "
                  "Mọi con số của mô hình triển khai trong dự án này đều được báo cáo **không** có các biến đó.")
     return " ".join(parts)
+
+
+def _and(items: list[str]) -> str:
+    """["a", "b", "c"] -> "a, b và c"."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " và " + items[-1]
 
 
 def _baseline_sentences(baselines: pd.DataFrame) -> list[str]:
@@ -537,6 +601,10 @@ def _baseline_sentences(baselines: pd.DataFrame) -> list[str]:
 def write_report(sets: pd.DataFrame, odds: pd.DataFrame, baselines: pd.DataFrame, summary: dict[str, Any],
                  fast: bool, n_boot: int) -> Path:
     gain, response = summary["predictive_gain"], summary["model_response"]
+    area = _area_word()
+    confounders = summary.get("ses_confounder_labels", [CONFOUNDER_LABELS[name] for name in SES_CONFOUNDERS])
+    adjusted = ("cùng " + _and(confounders) if confounders else "không có biến kinh tế - xã hội nào (bộ dữ liệu không có)")
+    skipped = summary.get("skipped_feature_sets") or []
     lines = [
         "# Phân tích độ nhạy: môi trường và các biến bị loại",
         "",
@@ -549,7 +617,7 @@ def write_report(sets: pd.DataFrame, odds: pd.DataFrame, baselines: pd.DataFrame
         "",
         "## 1. Môi trường có giúp dự đoán tốt hơn không?",
         "",
-        "Cùng thuật toán (LightGBM tham số mặc định), cùng các fold theo vùng đô thị, cùng năm kiểm định 2025; "
+        f"Cùng thuật toán (LightGBM tham số mặc định), cùng các fold theo {area}, cùng năm kiểm định 2025; "
         "chỉ khác là có hay không có 5 biến môi trường. Chênh lệch = (có môi trường) − (không có môi trường).",
         "",
         "| Thước đo | Chênh lệch | Ghi chú |",
@@ -566,15 +634,14 @@ def write_report(sets: pd.DataFrame, odds: pd.DataFrame, baselines: pd.DataFrame
         "",
         "Cách đọc: trong y văn, ô nhiễm không khí làm tăng nguy cơ đột quỵ ở mức *quần thể* (tỉ số nguy cơ khoảng "
         "1,1 cho mỗi 5-10 µg/m³ PM2.5 - Yuan và cs. 2019; Alexeeff và cs. 2021), nhỏ hơn nhiều so với tuổi hay tăng "
-        "huyết áp ở mức *cá nhân*. Số đo ở đây lại ở cấp vùng đô thị: mọi người cùng vùng nhận cùng một giá trị, nên "
+        f"huyết áp ở mức *cá nhân*. Số đo ở đây lại ở cấp {area}: mọi người cùng {area} nhận cùng một giá trị, nên "
         "biến môi trường không giúp phân biệt hai người sống cạnh nhau. Chúng được giữ trong mô hình để **mô tả bối "
         "cảnh và giải thích**, và phần đóng góp của chúng được báo cáo đúng như đo được ở bảng trên.",
         "",
         "## 2. Mối liên hệ sau khi hiệu chỉnh",
         "",
         "Hồi quy logistic, hiệu chỉnh tuổi (nhóm 5 năm), giới, BMI, mọi bệnh nền và lối sống trong mô hình, năm khảo "
-        "sát, cùng học vấn, chủng tộc và sở hữu nhà; sai số chuẩn vững theo cụm vùng đô thị. OR tính cho mỗi khoảng "
-        "tứ phân vị (IQR) của chỉ số.",
+        f"sát, {adjusted}; sai số chuẩn vững theo cụm {area}. OR tính cho mỗi khoảng tứ phân vị (IQR) của chỉ số.",
         "",
         *[_odds_sentence(name, item) for name, item in summary["odds_ratios"].items()],
         "",
@@ -623,8 +690,11 @@ def write_report(sets: pd.DataFrame, odds: pd.DataFrame, baselines: pd.DataFrame
         "",
         "## 5. Nếu dùng cả những biến đã loại?",
         "",
-        "Chênh lệch so với tập biến triển khai, trên cùng các hồ sơ 2025 (KTC 95% lấy mẫu lại theo vùng):",
+        f"Chênh lệch so với tập biến triển khai, trên cùng các hồ sơ 2025 (KTC 95% lấy mẫu lại theo {area}):",
         "",
+        *([f"Bỏ qua vì bộ dữ liệu đang dùng không có cột cần thiết: "
+           + "; ".join(f"{item['feature_set']} (thiếu {', '.join(item['missing'])})" for item in skipped) + ".", ""]
+          if skipped else []),
         "| Tập biến | AUC-PR (CV theo vùng) | AUC-PR 2025 | ROC-AUC 2025 | Δ AUC-PR 2025 | Quyết định | Lý do |",
         "|---|---|---|---|---|---|---|",
     ]
@@ -663,7 +733,8 @@ def run(fast: bool = False, log: Logger = _say, engine_path: Path | str | None =
     tables, figures = config.TABLES_DIR, config.FIGURES_DIR
 
     log("1/3 Khả năng dự đoán theo tập biến")
-    sets = feature_set_table(dev, test, folds, n_boot, log)
+    sets = feature_set_table(dev, test, folds, n_boot, log)   # tự bỏ qua (và in ra) tập biến thiếu cột
+    skipped = sets.attrs.get("skipped", [])
     sets.to_csv(tables / "sensitivity_feature_sets.csv")
     plot_feature_sets(sets, figures / "16_feature_set_sensitivity.png")
 
@@ -686,6 +757,8 @@ def run(fast: bool = False, log: Logger = _say, engine_path: Path | str | None =
 
     summary = environment_summary(sets, odds, response)
     summary["monotone"] = bool(engine.metadata.get("monotone"))
+    summary["skipped_feature_sets"] = skipped
+    summary["ses_confounder_labels"] = [CONFOUNDER_LABELS[name] for name in odds.attrs.get("confounders", [])]
     (tables / "environment_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     engine.metadata["environment_evidence"] = summary
     engine.metadata["sensitivity"] = sets.reset_index().to_dict(orient="records")

@@ -838,7 +838,7 @@ def _file_notices(profiles: list[dict[str, Any]], origins: list[dict[str, str]],
     if missing:
         notices.append(
             f"Không có số đo môi trường: {_listed(missing)}. Ở các mục này phần mềm dùng mức ở giữa của dữ liệu nó "
-            "đã học (các vùng đô thị Hoa Kỳ), nên kết quả chưa phản ánh môi trường nơi người trong tệp đang sống.")
+            "đã học (các bang Hoa Kỳ), nên kết quả chưa phản ánh môi trường nơi người trong tệp đang sống.")
     beyond = []
     for name in ENVIRONMENT_FEATURES:
         values = [float(profile[name]) for profile, names in zip(profiles, outside) if name in names]
@@ -854,7 +854,7 @@ def _file_notices(profiles: list[dict[str, Any]], origins: list[dict[str, str]],
     if beyond:
         notices.append(
             "Số đo môi trường nằm ngoài khoảng phần mềm đã học: " + "; ".join(beyond) + ". Phần mềm được xây dựng "
-            "từ dữ liệu các vùng đô thị Hoa Kỳ và coi giá trị vượt khoảng như giá trị ở mép khoảng, nên kết quả "
+            "từ số đo trung bình của các bang Hoa Kỳ và coi giá trị vượt khoảng như giá trị ở mép khoảng, nên kết quả "
             "kém tin cậy hơn và không phản ánh hết mức chênh lệch so với khoảng đó.")
     return tuple(notices)
 

@@ -191,8 +191,8 @@ class WhatIfResult:
                 CAUTION_OUT_OF_RANGE, name,
                 f"{feature.label}: {format_value(name, value)} nằm ngoài khoảng dữ liệu mô hình đã học "
                 f"({limits} {feature.unit}); ở vùng này ước tính kém tin cậy và mô hình có thể không phản ứng với "
-                "thay đổi." + (" Mô hình học từ các vùng đô thị Hoa Kỳ, nơi không khí sạch hơn nhiều thành phố châu Á."
-                               if feature.group == GROUP_ENVIRONMENT else "")))
+                "thay đổi." + (" Mô hình học từ số đo trung bình của các bang Hoa Kỳ, nơi không khí sạch hơn "
+                               "nhiều thành phố châu Á." if feature.group == GROUP_ENVIRONMENT else "")))
         return found
 
     @staticmethod

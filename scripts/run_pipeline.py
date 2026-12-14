@@ -5,8 +5,9 @@
 
 Muốn chạy từng bước thì dùng các script đánh số, theo đúng thứ tự:
 
-    python scripts/00_download_data.py     # tải dữ liệu gốc CDC SMART BRFSS + EPA AQS (một lần)
-    python scripts/01_build_dataset.py     # ghép thành data/processed/dataset.parquet (một lần)
+    python scripts/00_download_data.py     # tải số đo EPA AQS (một lần)
+    python scripts/01b_build_national.py   # ghép LLCP{năm}XPT.zip của CDC BRFSS (tải tay vào data/raw/brfss_national/)
+                                           # với EPA thành data/processed/national.parquet (một lần)
     python scripts/02_eda.py               # khám phá dữ liệu
     python scripts/03_imbalance.py         # so sánh chiến lược xử lý mất cân bằng lớp
     python scripts/04_train.py             # huấn luyện, chọn mô hình, kiểm định ngoài 2025, lưu Prediction Engine

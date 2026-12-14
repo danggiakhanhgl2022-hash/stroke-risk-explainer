@@ -31,9 +31,22 @@ TABLES_DIR = REPORTS_DIR / "tables"
 RANDOM_STATE = 42
 DEV_YEARS = (2019, 2021, 2023)   # dữ liệu phát triển: huấn luyện, kiểm định chéo, chọn mô hình, chọn ngưỡng
 TEST_YEAR = 2025                 # kiểm định ngoài theo thời gian: chỉ dùng một lần cho mô hình đã chốt
-CV_FOLDS = 5                     # GroupKFold theo vùng đô thị: mỗi fold kiểm định trên các vùng chưa từng thấy
-TUNING_FOLDS = 3                 # số fold (cũng theo vùng) dùng trong vòng lặp Optuna
-OPTUNA_TRIALS = 12               # số phép thử Optuna cho mỗi mô hình boosting (mỗi phép thử = 3 lần huấn luyện trên ~430.000 hồ sơ)
+
+# Cách dựng lại bộ dữ liệu đang dùng (DATASET_PATH) khi máy chưa có: dùng chung cho mọi lời báo thiếu tệp. Chỉ
+# scripts/01b_build_national.py (mô-đun national) dựng được national.parquet; 01_build_dataset.py dựng bộ SMART cũ.
+_SURVEY_YEARS = ", ".join(str(year) for year in (*DEV_YEARS, TEST_YEAR))
+BUILD_DATASET_HINT = (
+    "Dựng bằng: python scripts/01b_build_national.py. Lệnh này cần tệp LLCP{năm}XPT.zip của CDC BRFSS cho các năm "
+    f"{_SURVEY_YEARS} trong data/raw/brfss_national/ (tải tay tại "
+    "https://www.cdc.gov/brfss/annual_data/{năm}/files/LLCP{năm}XPT.zip) và các tệp EPA "
+    "annual_conc_by_monitor_{năm}.zip, annual_aqi_by_cbsa_{năm}.zip trong data/raw/epa/ "
+    "(python scripts/00_download_data.py tải các tệp EPA này)."
+)
+CV_FOLDS = 5                     # GroupKFold theo bang (bộ toàn quốc): mỗi fold kiểm định trên các bang chưa từng thấy
+TUNING_FOLDS = 3                 # số fold (cũng theo bang) dùng trong vòng lặp Optuna
+# Số phép thử Optuna cho mỗi mô hình boosting. Mỗi phép thử = 3 lần huấn luyện, mỗi lần trên 2/3 dữ liệu phát triển
+# (bộ toàn quốc: khoảng 830.000 trong 1.249.085 hồ sơ).
+OPTUNA_TRIALS = 12
 BOOTSTRAP_ROUNDS = 1000          # số lần lấy mẫu lại khi tính khoảng tin cậy 95%
 # Số luồng cho các thư viện boosting. Mặc định tối đa 8 để máy vẫn dùng được việc khác; đổi bằng STROKE_ADVISOR_JOBS.
 N_JOBS = int(os.getenv("STROKE_ADVISOR_JOBS") or max(1, min(8, (os.cpu_count() or 2) - 2)))

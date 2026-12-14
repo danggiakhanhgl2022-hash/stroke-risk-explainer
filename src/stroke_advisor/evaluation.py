@@ -231,7 +231,7 @@ def paired_bootstrap_delta(y_true, proba_new, proba_old, n_boot: int = 500, seed
     Lấy mẫu lại theo cặp nên sai số chung của hai mô hình triệt tiêu: đây là phép so sánh công bằng nhất khi
     hai mô hình được chấm trên cùng một tập.
 
-    ``groups`` (ví dụ mã vùng đô thị): lấy mẫu lại *theo cụm* thay vì theo hồ sơ. Cần dùng khi câu hỏi liên quan
+    ``groups`` (ví dụ mã bang): lấy mẫu lại *theo cụm* thay vì theo hồ sơ. Cần dùng khi câu hỏi liên quan
     tới biến cấp vùng (môi trường): các hồ sơ cùng vùng có chung giá trị nên không độc lập, lấy mẫu từng hồ sơ
     sẽ cho khoảng tin cậy hẹp giả tạo.
     """
@@ -427,7 +427,7 @@ def plot_model_comparison(table: pd.DataFrame, final: str, path: Path) -> Path:
     ax.set_yticks(positions, ordered["model"])
     ax.grid(axis="y", visible=False)
     viz.comma_ticks(ax, digits=2, axis="x")
-    ax.set(xlabel="AUC-PR trung bình qua 5 fold theo vùng đô thị (vạch: ± 1 độ lệch chuẩn)",
+    ax.set(xlabel="AUC-PR trung bình qua 5 fold theo bang (vạch: ± 1 độ lệch chuẩn)",
            title="So sánh các mô hình - thước đo chính AUC-PR")
     viz.round_bar_ends(ax, bars)
     return viz.save(fig, path)

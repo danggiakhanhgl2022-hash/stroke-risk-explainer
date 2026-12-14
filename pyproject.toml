@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]   # từ bản 77 mới đọc được khai báo giấy phép kiểu SPDX (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,12 +7,14 @@ name = "stroke-risk-explainer"
 version = "2.0.0"
 description = "Stroke Risk Explainer - sàng lọc và giải thích nguy cơ đột quỵ cho doanh nghiệp: dữ liệu CDC BRFSS + chất lượng không khí EPA, LightGBM ràng buộc đơn điệu đối chứng với học sâu, SHAP, đối chiếu khuyến cáo y khoa và trợ lý LLM tiếng Việt."
 readme = "README.md"
-requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.10,<3.13"   # scikit-learn 1.5.0 (bản đã lưu mô hình) chỉ có bản cài sẵn tới Python 3.12
 dependencies = [
     "pandas>=2.2",
     "numpy>=1.26",
     "pyarrow>=15",                # bộ dữ liệu đã ghép lưu dạng parquet
-    "scikit-learn>=1.5,<1.6",
+    "scikit-learn==1.5.0",        # đúng bản đã lưu models/prediction_engine.joblib
     "imbalanced-learn>=0.12",
     "lightgbm>=4.0",
     "shap>=0.46",
@@ -37,7 +39,7 @@ stroke-web = "stroke_advisor.web.__main__:main"
 # Web cho doanh nghiệp (FastAPI): pip install -e ".[web]" rồi: stroke-web serve
 web = ["fastapi>=0.110", "uvicorn>=0.29", "jinja2>=3.1", "python-multipart>=0.0.9", "Pillow>=10.0"]
 # Huấn luyện lại từ đầu: tải dữ liệu CDC/EPA, tinh chỉnh, mô hình đối chứng (boosting khác, học sâu), phân tích độ nhạy.
-train = ["pyreadstat>=1.2", "optuna>=3.6", "xgboost>=2.0", "catboost>=1.2", "torch>=2.2", "statsmodels>=0.14",
+train = ["pyreadstat>=1.2", "optuna>=3.6", "xgboost>=2.0", "catboost>=1.2", "torch>=2.5", "statsmodels>=0.14",
          "scipy>=1.11"]
 dev = ["pytest>=8", "httpx>=0.27"]
 

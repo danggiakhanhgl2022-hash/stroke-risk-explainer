@@ -28,6 +28,24 @@ def test_schema_partitions_features_into_individual_and_environment():
     assert schema.TARGET not in schema.FEATURE_NAMES and schema.GROUP_COLUMN not in schema.FEATURE_NAMES
 
 
+@pytest.mark.skipif(not config.DATASET_PATH.is_file(), reason="chưa dựng bộ dữ liệu đang dùng (national.parquet)")
+def test_environment_training_range_holds_the_middle_99_percent_of_development_records():
+    """Khoảng đã học = phân vị 0,5-99,5 của các năm phát triển, làm tròn ra ngoài tới 1 chữ số thập phân.
+
+    Môi trường đo theo bang nên phân vị 99,5 rơi đúng vào số đo của một bang-năm lớn; làm tròn cận trên xuống sẽ
+    báo "ngoài khoảng" cho cả bang đó. Chỉ đọc các năm phát triển: năm kiểm định ngoài không dùng để chọn khoảng.
+    """
+    dev = pd.read_parquet(config.DATASET_PATH, columns=[*schema.ENVIRONMENT_FEATURES, schema.YEAR_COLUMN],
+                          filters=[(schema.YEAR_COLUMN, "in", list(config.DEV_YEARS))])
+    assert set(dev[schema.YEAR_COLUMN].unique()) == set(config.DEV_YEARS)
+    for name in schema.ENVIRONMENT_FEATURES:
+        feature = schema.FEATURES[name]
+        low, high = np.percentile(dev[name].dropna(), [0.5, 99.5])
+        assert feature.train_min == pytest.approx(math.floor(low * 10) / 10), name
+        assert feature.train_max == pytest.approx(math.ceil(high * 10) / 10), name
+        assert feature.train_min <= low and high <= feature.train_max, name
+
+
 def test_defaults_and_sample_profiles_are_valid_profiles():
     defaults = {name: feature.default for name, feature in schema.FEATURES.items()}
     for raw in (defaults, *schema.SAMPLE_PROFILES.values()):
@@ -200,8 +218,19 @@ def test_splits_keep_the_external_test_year_apart(dataset):
 
 
 def test_missing_dataset_tells_the_user_which_scripts_to_run(tmp_path):
-    with pytest.raises(FileNotFoundError, match="01_build_dataset"):
-        data.load_dataset(tmp_path / "missing.parquet")
+    """Bộ đang dùng (national.parquet) chỉ dựng được bằng 01b_build_national.py từ tệp LLCP tải tay của CDC."""
+    from stroke_advisor import explain_report, imbalance
+
+    assert config.DATASET_PATH.name == "national.parquet"
+    hint = config.BUILD_DATASET_HINT
+    assert "scripts/01b_build_national.py" in hint and "01_build_dataset" not in hint
+    assert "data/raw/brfss_national/" in hint and "LLCP{năm}XPT.zip" in hint and "data/raw/epa/" in hint
+    assert all(str(year) in hint for year in (*config.DEV_YEARS, config.TEST_YEAR))
+    missing = tmp_path / "missing.parquet"
+    for read in (data.load_dataset, imbalance._development, lambda path: explain_report.load_test_sample(path, 10)):
+        with pytest.raises(FileNotFoundError) as error:
+            read(missing)
+        assert hint in str(error.value) and str(missing) in str(error.value)
 
 
 def test_grouped_folds_never_split_a_metro_area(dataset):

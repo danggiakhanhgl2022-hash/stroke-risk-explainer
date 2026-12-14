@@ -156,7 +156,15 @@ SCHEMA = _schema()
 
 
 class ReaderError(Exception):
-    """Không đọc được ảnh; lời nhắn viết cho người dùng cuối."""
+    """Không đọc được ảnh; lời nhắn viết cho người dùng cuối.
+
+    ``outcome`` là kết cục ghi vào vết (``tracing.OUTCOMES``) khi lỗi xảy ra sau lúc API đã trả lời: ``refused``,
+    ``cut_off``, ``bad_format`` hay ``unusable``. Lỗi trước khi gọi API (ảnh hỏng, quá nhiều ảnh) không có vết.
+    """
+
+    def __init__(self, message: str, outcome: str = "error") -> None:
+        super().__init__(message)
+        self.outcome = outcome
 
 
 @dataclass(frozen=True)
@@ -280,40 +288,54 @@ def _request(images: Sequence[tuple[bytes, str]], model: str, effort: str, fallb
     return kwargs
 
 
-def _call(client: Any, images: Sequence[tuple[bytes, str]], model: str, effort: str, fallbacks: bool) -> Any:
+def _call(client: Any, images: Sequence[tuple[bytes, str]], model: str, effort: str, fallbacks: bool,
+          sent: list[bool] | None = None) -> Any:
     """Một lần gọi API. Tham số mô hình dự phòng đang ở dạng beta: nếu API trả lỗi 400 thì gửi lại đúng một lần không
-    kèm tham số; lần đó vẫn 400 thì lỗi gốc mới là nguyên nhân."""
+    kèm tham số; lần đó vẫn 400 thì lỗi gốc mới là nguyên nhân.
+
+    ``sent`` (nếu có) nhận một phần tử cho mỗi yêu cầu đã gửi - có kèm tham số dự phòng hay không - để vết đếm đúng
+    cả yêu cầu bị từ chối.
+    """
     import anthropic
 
+    sent = [] if sent is None else sent
+
+    def create(with_fallbacks: bool) -> Any:
+        sent.append(with_fallbacks)
+        return client.beta.messages.create(**_request(images, model, effort, with_fallbacks))
+
     try:
-        return client.beta.messages.create(**_request(images, model, effort, fallbacks))
+        return create(fallbacks)
     except anthropic.BadRequestError as rejected:
         if not fallbacks:
             raise
         try:
-            message = client.beta.messages.create(**_request(images, model, effort, False))
+            message = create(False)
         except anthropic.BadRequestError:
             raise rejected from None
         logger.warning("API không nhận tham số mô hình dự phòng khi đọc ảnh; đã gọi lại không kèm.")
         return message
 
 
+_BAD_FORMAT = "Kết quả đọc ảnh không đúng định dạng. Hãy thử lại hoặc nhập bằng tay."
+
+
 def _answer(message: Any) -> dict[str, Any]:
     """Lấy JSON từ câu trả lời. Khi mô hình dự phòng viết tiếp giữa lượt, chỉ phần sau khối ``fallback`` cuối là thật."""
     reason = getattr(message, "stop_reason", None)
     if reason == "refusal":
-        raise ReaderError("Mô hình từ chối đọc ảnh này. Hãy nhập thông tin bằng tay ở biểu mẫu bên dưới.")
+        raise ReaderError("Mô hình từ chối đọc ảnh này. Hãy nhập thông tin bằng tay ở biểu mẫu bên dưới.", "refused")
     if reason == "max_tokens":
-        raise ReaderError("Bệnh án quá dài nên kết quả đọc bị cắt. Hãy chụp từng trang riêng rồi đọc lại.")
+        raise ReaderError("Bệnh án quá dài nên kết quả đọc bị cắt. Hãy chụp từng trang riêng rồi đọc lại.", "cut_off")
     blocks = list(getattr(message, "content", None) or [])
     last = max((index for index, block in enumerate(blocks) if block.type == "fallback"), default=-1)
     text = "".join(block.text for block in blocks[last + 1:] if block.type == "text" and getattr(block, "text", None))
     try:
         data = json.loads(text)
     except (TypeError, ValueError) as error:
-        raise ReaderError("Kết quả đọc ảnh không đúng định dạng. Hãy thử lại hoặc nhập bằng tay.") from error
+        raise ReaderError(_BAD_FORMAT, "bad_format") from error
     if not isinstance(data, dict):
-        raise ReaderError("Kết quả đọc ảnh không đúng định dạng. Hãy thử lại hoặc nhập bằng tay.")
+        raise ReaderError(_BAD_FORMAT, "bad_format")
     return data
 
 
@@ -420,28 +442,46 @@ def read_record(images: Sequence[bytes], *, client: Any | None = None, model: st
     # Vết của lần đọc: chỉ số ảnh, thời gian, token và kết cục - không bao giờ có ảnh hay nội dung bệnh án.
     tracer, trace_id, watch = tracing.default_tracer(), tracing.new_id("tr"), tracing.Stopwatch()
     tracer.emit("turn_start", trace_id, kind="record_reader", model=model, effort=effort, pages=len(prepared))
+    sent: list[bool] = []           # mỗi yêu cầu đã gửi một phần tử, kể cả yêu cầu bị từ chối vì tham số dự phòng
     try:
-        message = _call(client if client is not None else agent.new_client(), prepared, model, effort, fallbacks)
+        message = _call(client if client is not None else agent.new_client(), prepared, model, effort, fallbacks, sent)
     except ReaderError as error:
-        tracer.emit("turn_end", trace_id, ms=watch.ms(), outcome="error", committed=False, error=type(error).__name__)
+        tracer.emit("turn_end", trace_id, ms=watch.ms(), outcome="error", committed=False, error=type(error).__name__,
+                    requests=len(sent))
         raise
     except Exception as error:   # lỗi của SDK: đổi thành lời nhắn tiếng Việt nêu nguyên nhân có khả năng nhất
         tracer.emit("turn_end", trace_id, ms=watch.ms(), outcome="error", committed=False, error=type(error).__name__,
-                    status=getattr(error, "status_code", None), request_id=getattr(error, "request_id", None))
+                    status=getattr(error, "status_code", None), request_id=getattr(error, "request_id", None),
+                    requests=len(sent))
         raise ReaderError("Chưa đọc được ảnh. " + agent.describe_error(error, model)) from error
     usage = getattr(message, "usage", None)
-    tokens = {name: int(getattr(usage, name, 0) or 0) for name in ("input_tokens", "output_tokens")}
+    tokens = {name: int(getattr(usage, name, 0) or 0) for name in tracing.TOKEN_FIELDS}
     tracer.emit("llm_call", trace_id, round=0, ms=watch.ms(), model_requested=model, model=getattr(message, "model", None),
                 stop_reason=getattr(message, "stop_reason", None), request_id=getattr(message, "_request_id", None),
-                **tokens)
-    tracer.emit("turn_end", trace_id, ms=watch.ms(), outcome="answered", committed=True, requests=1, **tokens)
-    reading = interpret(_answer(message), pages=len(prepared), model=str(getattr(message, "model", "") or model),
-                        today=today)
-    if not reading.is_record:
-        raise ReaderError("Ảnh này không giống một trang bệnh án hay giấy khám sức khoẻ. Hãy chọn đúng ảnh.")
-    if reading.legibility == "unreadable" and not reading.items:
-        raise ReaderError(LEGIBILITY_NOTES["unreadable"])
-    return reading
+                retried_without_fallbacks=len(sent) > 1, **tokens)
+    # Kết cục chỉ ghi sau khi câu trả lời đã được kiểm: lời từ chối, câu trả lời bị cắt, sai định dạng, ảnh không phải
+    # bệnh án hay không đọc được đều đến tay người dùng thành lỗi, nên vết cũng không được tính chúng là "answered".
+    end: dict[str, Any] = {"outcome": "error", "committed": False}
+    try:
+        reading = interpret(_answer(message), pages=len(prepared), model=str(getattr(message, "model", "") or model),
+                            today=today)
+        if not reading.is_record:
+            end["reason"] = "not_record"
+            raise ReaderError("Ảnh này không giống một trang bệnh án hay giấy khám sức khoẻ. Hãy chọn đúng ảnh.",
+                              "unusable")
+        if reading.legibility == "unreadable" and not reading.items:
+            end["reason"] = "unreadable"
+            raise ReaderError(LEGIBILITY_NOTES["unreadable"], "unusable")
+        end.update(outcome="answered", committed=True)
+        return reading
+    except ReaderError as error:
+        end["outcome"] = error.outcome
+        raise
+    except Exception as error:     # lỗi ngoài dự kiến khi kiểm câu trả lời: vẫn đóng vết rồi để lỗi đi tiếp
+        end["error"] = type(error).__name__
+        raise
+    finally:
+        tracer.emit("turn_end", trace_id, ms=watch.ms(), **end, requests=len(sent), **tokens)
 
 
 # --- Có dùng được hay không ----------------------------------------------------------------------

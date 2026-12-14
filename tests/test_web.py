@@ -336,6 +336,7 @@ def test_every_page_says_what_the_number_means_and_where_the_data_comes_from(adm
         assert service.DATA_ORIGIN in html, f"trang {name} thiếu nguồn gốc dữ liệu"
     assert "đã từng được chẩn đoán đột quỵ" in service.SCORE_MEANING and "không phải chẩn đoán" in service.SCORE_MEANING
     assert "Hoa Kỳ" in service.DATA_ORIGIN and "Việt Nam" in service.DATA_ORIGIN
+    assert "các bang và vùng lãnh thổ" in service.DATA_ORIGIN and "đô thị" not in service.DATA_ORIGIN
     for name, html in pages.items():                   # không còn lời của lược đồ cũ
         for old in ("10 thông tin", "10 cột", "Đường huyết trung bình", "hôn nhân", "Loại công việc", "Nơi cư trú"):
             assert old not in html, f"trang {name} còn lời cũ: {old}"
@@ -802,11 +803,11 @@ def test_analysis_page_counts_match_the_list_and_cites_sources(admin, engine):
 
 
 def test_analysis_evidence_comes_from_the_model_metadata(admin, engine, monkeypatch):
-    """Kiểm định ngoài theo năm, kiểm định chéo theo vùng đô thị, hiệu chỉnh, so sánh mô hình và luật chọn đều lấy
+    """Kiểm định ngoài theo năm, kiểm định chéo theo bang, hiệu chỉnh, so sánh mô hình và luật chọn đều lấy
     từ metadata của mô hình đang chạy; phần nào metadata không ghi thì trang tự ẩn, không bịa số."""
     url = import_demo(admin)
     bare = admin.get("/tieu-chi").text                             # mô hình của bộ kiểm thử không ghi các phần này
-    for heading in ("Kiểm định ngoài theo thời gian", "Kiểm định chéo theo vùng đô thị", "So sánh mô hình và luật chọn",
+    for heading in ("Kiểm định ngoài theo thời gian", "Kiểm định chéo theo bang", "So sánh mô hình và luật chọn",
                     "Con số có khớp với thực tế không", "So với cách xếp đơn giản hơn", "Yếu tố môi trường: dùng để làm gì",
                     "Bậc thang ràng buộc đơn điệu"):
         assert heading not in bare, heading
@@ -820,8 +821,9 @@ def test_analysis_evidence_comes_from_the_model_metadata(admin, engine, monkeypa
                    "intercept": -0.04, "ece": 0.0035}
     at = engine.metadata["test_at_screening"]
     meta = {
-        **engine.metadata, "data_source": "Nguồn dữ liệu thử nghiệm", "dev_years": [2019, 2021, 2023],
-        "train_strokes": 1234, "n_areas_train": 137, "n_areas_test": 129, "target_recall": 0.8,
+        # "LLCP" trong nguồn dữ liệu: engine của bộ toàn quốc, chia fold theo bang (54 bang và lãnh thổ).
+        **engine.metadata, "data_source": "Nguồn dữ liệu thử nghiệm (BRFSS LLCP)", "dev_years": [2019, 2021, 2023],
+        "train_strokes": 1234, "n_areas_train": 54, "n_areas_test": 50, "target_recall": 0.8,
         "test": {"auc_pr": {"estimate": 0.1714, "ci_lower": 0.1632, "ci_upper": 0.1805},
                  "roc_auc": {"estimate": 0.8013, "ci_lower": 0.7951, "ci_upper": 0.8072},
                  "brier": {"estimate": 0.0371, "ci_lower": 0.0362, "ci_upper": 0.0381}},
@@ -869,7 +871,8 @@ def test_analysis_evidence_comes_from_the_model_metadata(admin, engine, monkeypa
     assert "Kiểm định ngoài theo thời gian" not in admin.get(url + "/phan-tich").text   # trang đợt khám chỉ dẫn sang
     html = admin.get("/tieu-chi").text
     for text in (f"Kiểm định ngoài theo thời gian: năm {config.TEST_YEAR}", "0,171", "0,163–0,180", "0,801",
-                 "Kiểm định chéo theo vùng đô thị", "0,169", "137", "Con số có khớp với thực tế không", "1,05", "1,11",
+                 "Kiểm định chéo theo bang", "0,169", "thuộc 54 bang và lãnh thổ", "thuộc 50 bang và lãnh thổ",
+                 "Con số có khớp với thực tế không", "1,05", "1,11",
                  "So sánh mô hình và luật chọn", "Cây tăng cường có ràng buộc (thử)", "Hồi quy logistic (thử)",
                  "Mô hình ghép (thử)", "Lý do chọn ghi trong metadata.", "+0,0012", "Nguồn dữ liệu thử nghiệm",
                  "2019, 2021, 2023", "Luật chọn được ấn định trước khi xem kết quả",
@@ -880,6 +883,12 @@ def test_analysis_evidence_comes_from_the_model_metadata(admin, engine, monkeypa
                  "Thêm 10 tuổi thì con số đi hướng nào", "5.400 hồ sơ", "61 hồ sơ (1,1%)", "3 hồ sơ (0,056%)",
                  "(13,8%)", "mức giảm trung vị 0,55 điểm phần trăm, lớn nhất 10,8"):
         assert text in html, text
+    # Engine học trên bộ SMART cũ (không có "LLCP" trong nguồn dữ liệu): fold chia theo vùng đô thị.
+    monkeypatch.setattr(engine, "metadata", {**meta, "data_source": "CDC SMART BRFSS (thử)", "n_areas_train": 137})
+    smart = admin.get("/tieu-chi").text
+    for text in ("Kiểm định chéo theo vùng đô thị", "thuộc 137 vùng đô thị", "137 vùng đô thị"):
+        assert text in smart, text
+    assert "Kiểm định chéo theo bang" not in smart and "137 bang" not in smart
     monkeypatch.setattr(engine, "metadata", {**meta, "age_audit": {**meta["age_audit"], "fell": 0, "fell_share": 0.0},
                                              "monotone": ["age", "pm25"]})
     constrained = admin.get("/tieu-chi").text

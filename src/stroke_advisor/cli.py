@@ -121,6 +121,22 @@ def _missing_packages(packages: Sequence[str]) -> list[str]:
     return missing
 
 
+# Khớp requires-python trong pyproject.toml: scikit-learn 1.5.0 (bản đã lưu mô hình) chỉ có gói cài sẵn tới 3.12.
+_PYTHON_RANGE = ((3, 10), (3, 12))
+
+
+def _python_check(version: Sequence[int]) -> tuple[bool | None, str]:
+    """(đạt/thiếu/lưu ý, dòng báo) cho phiên bản Python đang chạy, theo dạng của lệnh ``check``."""
+    (low, high), shown = _PYTHON_RANGE, ".".join(str(part) for part in version[:3])
+    need = f"cần {low[0]}.{low[1]} đến {high[0]}.{high[1]}"
+    if tuple(version[:2]) < low:
+        return False, f"Python {shown} ({need})"
+    if tuple(version[:2]) > high:
+        return None, (f"Python {shown}: scikit-learn 1.5.0 (bản đã lưu mô hình) chưa có gói cài sẵn cho bản này - "
+                      f"nên dùng Python {low[0]}.{low[1]} đến {high[0]}.{high[1]}")
+    return True, f"Python {shown} ({need})"
+
+
 # --- predict -----------------------------------------------------------------
 def _profile_from_args(args: argparse.Namespace) -> dict[str, Any]:
     """Ghép hồ sơ theo thứ tự ưu tiên: hồ sơ mẫu / tệp JSON, rồi các tuỳ chọn gõ trên dòng lệnh."""
@@ -471,19 +487,21 @@ def _calibration(summary: dict[str, Any]) -> str:
             f"{vi_number(summary['slope'], 2)}, ECE {vi_number(summary['ece'], 3)}")
 
 
-def _cohort(rows: Any, strokes: Any, prevalence: Any, areas: Any, years: str) -> str:
+def _cohort(rows: Any, strokes: Any, prevalence: Any, areas: Any, years: str, area_name: str) -> str:
     details = [f"{_count(strokes)} người đã từng đột quỵ" if strokes is not None else "",
                f"tỉ lệ {pct(prevalence)}" if prevalence is not None else "",
-               f"{_count(areas)} vùng đô thị" if areas else ""]
+               f"{_count(areas)} {area_name}" if areas else ""]
     details = [item for item in details if item]
     return f"{_count(rows)} hồ sơ{years}" + (f" ({', '.join(details)})" if details else "")
 
 
 def _cmd_info(args: argparse.Namespace) -> int:
     from .explanation_engine import METHOD_LABELS
+    from .training import area_words
 
     engine = _load_engine(args)
     meta, cuts = engine.metadata, engine.thresholds
+    areas, area = area_words(meta)   # bộ toàn quốc: bang; bộ SMART cũ: vùng đô thị
 
     def row(name: str, text: str) -> None:
         print(f"{name:<17}: {text}")
@@ -509,15 +527,15 @@ def _cmd_info(args: argparse.Namespace) -> int:
     if meta.get("n_train"):
         years = ", ".join(str(year) for year in meta.get("dev_years") or ())
         row("Huấn luyện", _cohort(meta["n_train"], meta.get("train_strokes"), meta.get("prevalence"),
-                                  meta.get("n_areas_train"), f" các năm {years}" if years else ""))
+                                  meta.get("n_areas_train"), f" các năm {years}" if years else "", areas))
     if meta.get("n_test"):
         year = f" năm {meta['test_year']}" if meta.get("test_year") else ""
         row("Kiểm định ngoài", _cohort(meta["n_test"], meta.get("test_strokes"), meta.get("test_prevalence"),
-                                       meta.get("n_areas_test"), year))
+                                       meta.get("n_areas_test"), year, areas))
     cv = meta.get("cv")
     if cv:
         row("Kiểm định chéo", f"AUC-PR {_mean_std(cv, 'auc_pr')}, ROC-AUC {_mean_std(cv, 'roc_auc')} "
-                              "(các fold tách theo vùng đô thị)")
+                              f"(các fold tách theo {area})")
     test = meta.get("test")
     if test:
         row("Chất lượng", f"AUC-PR {_with_ci(test['auc_pr'])}, ROC-AUC {_with_ci(test['roc_auc'])} trên dữ liệu "
@@ -542,53 +560,76 @@ def _cmd_info(args: argparse.Namespace) -> int:
 
 
 # --- trace -------------------------------------------------------------------
+_MAX_TRACE_DAYS = 3650   # mười năm: đủ cho mọi thời hạn giữ vết hợp lý
+
+
 def _cmd_trace(args: argparse.Namespace) -> int:
     """Xem vết của trợ lý AI: tổng quan để giám sát, danh sách để tìm, một vết để gỡ lỗi."""
     from . import tracing
 
+    if not 1 <= args.days <= _MAX_TRACE_DAYS:
+        raise CliError(f"--days nhận số ngày từ 1 đến {_MAX_TRACE_DAYS}, nhận được: {args.days}.")
+    if args.limit < 1:
+        raise CliError(f"--limit nhận số dòng từ 1 trở lên, nhận được: {args.limit}.")
     directory = Path(args.dir) if args.dir else tracing.default_directory()
     events = list(tracing.read_events(directory, args.days))
-    if args.as_json and args.action != "show":
-        rows = [tracing.overview(trace) for trace in tracing.group_traces(events).values()]
-        print(json.dumps(tracing.summarize(events) if args.action == "summary" else rows, ensure_ascii=False, indent=2))
-        return 0
     if args.action == "show":
         if not args.trace_id:
             raise CliError("Cần mã vết: stroke-advisor trace show <mã> (lấy mã từ: stroke-advisor trace list)")
-        found = [event for event in events if str(event["trace_id"]).startswith(args.trace_id)]
-        if not found:
+        ids = list(dict.fromkeys(str(event["trace_id"]) for event in events))
+        matches = [args.trace_id] if args.trace_id in ids else [i for i in ids if i.startswith(args.trace_id)]
+        if not matches:
             raise CliError(f"Không thấy vết {args.trace_id} trong {args.days} ngày gần nhất ở {directory}.")
-        for event in found:
+        if len(matches) > 1:   # một phần đầu khớp nhiều vết: không in lẫn các vết vào nhau
+            shown = ", ".join(matches[:10]) + (", ..." if len(matches) > 10 else "")
+            raise CliError(f"Mã {args.trace_id} khớp với {len(matches)} vết: {shown}. Hãy gõ thêm vài ký tự của mã.")
+        for event in (event for event in events if str(event["trace_id"]) == matches[0]):
             if args.as_json:
                 print(json.dumps(event, ensure_ascii=False))
                 continue
             rest = {key: value for key, value in event.items() if key not in ("ts", "event", "trace_id") and value is not None}
             print(f"{event['ts'][11:23]}  {event['event']:<10}  " + "  ".join(f"{key}={value}" for key, value in rest.items()))
         return 0
-    if not events:
-        print(f"Chưa có vết nào trong {args.days} ngày gần nhất ở {directory}.")
-        return 0
     if args.action == "list":
+        # Lọc và cắt trước rồi mới chọn cách in: --as-json trả đúng những dòng mà bảng chữ sẽ in.
         rows = [tracing.overview(trace) for trace in tracing.group_traces(events).values()]
         if args.errors:
             rows = [row for row in rows if row["outcome"] not in tracing.GOOD_OUTCOMES or row["tool_errors"] or row["limits"]]
+        rows = rows[-args.limit:]
+        if args.as_json:
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return 0
+        if not events:
+            print(f"Chưa có vết nào trong {args.days} ngày gần nhất ở {directory}.")
+            return 0
         print(f"{'thời điểm (UTC)':<20} {'mã vết':<16} {'loại':<14} {'kết cục':<19} {'ms':>7} {'LLM':>4} {'c.cụ':>5} {'lỗi':>4}  giới hạn")
-        for row in rows[-args.limit:]:
+        for row in rows:
             print(f"{row['ts'][:19]:<20} {row['trace_id']:<16} {row['kind']:<14} {row['outcome']:<19} "
                   f"{row['ms'] if row['ms'] is not None else '-':>7} {row['llm_calls']:>4} {row['tool_calls']:>5} "
                   f"{row['tool_errors']:>4}  {', '.join(map(str, row['limits']))}")
         return 0
     summary = tracing.summarize(events)
+    if args.as_json:
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+    if not events:
+        print(f"Chưa có vết nào trong {args.days} ngày gần nhất ở {directory}.")
+        return 0
     share = lambda value: "-" if value is None else pct(value, 1)  # noqa: E731
     print(f"Vết của trợ lý AI, {args.days} ngày gần nhất ({directory})")
     print(f"  Số lượt hỏi: {summary['traces']}; trả lời được: {share(summary['answered_share'])}")
     for name, count in summary["outcomes"].items():
-        print(f"    {tracing.OUTCOMES.get(name, 'Chưa kết thúc (tiến trình bị tắt giữa chừng)')}: {count}")
+        label = tracing.OUTCOMES.get(name) or ("Chưa kết thúc (tiến trình bị tắt giữa chừng)" if name == "open"
+                                               else f"Kết cục không rõ trong tệp vết ({name})")
+        print(f"    {label}: {count}")
     print(f"  Lần gọi API: {summary['llm_calls']}; lần gọi công cụ: {summary['tool_calls']}, "
           f"trong đó bị từ chối: {summary['tool_errors']} ({share(summary['tool_error_share'])})")
     print("  Giới hạn bị chạm: " + (", ".join(f"{name} x{count}" for name, count in summary["limits_hit"].items()) or "không"))
     print(f"  Thời gian một lượt: trung vị {summary['latency_ms_p50'] or '-'} ms, p95 {summary['latency_ms_p95'] or '-'} ms")
-    print(f"  Token: vào {summary['input_tokens']}, ra {summary['output_tokens']}")
+    # Cùng cách tính với dòng "token vào" của lệnh chat: phần đọc lại và ghi vào bộ nhớ đệm cộng thêm vào input_tokens.
+    print(f"  Token: vào {_count(summary['input_tokens_total'])} (trong đó {_count(summary['cache_read_input_tokens'])} "
+          f"đọc lại từ bộ nhớ đệm, {_count(summary['cache_creation_input_tokens'])} ghi vào bộ nhớ đệm), "
+          f"ra {_count(summary['output_tokens'])}")
     return 0
 
 
@@ -608,7 +649,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
             return str(path)
 
     print(f"Stroke Risk Explainer {__version__} - kiểm tra môi trường")
-    line(sys.version_info >= (3, 10), f"Python {sys.version.split()[0]} (cần 3.10 trở lên)")
+    line(*_python_check(sys.version_info))
     missing = _missing_packages(_REQUIRED_PACKAGES)
     line(not missing, "Thư viện đã cài đủ" if not missing
          else f"Thiếu thư viện: {', '.join(missing)} - chạy: pip install -r requirements.txt")
@@ -639,8 +680,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
     if config.DATASET_PATH.is_file():
         line(True, f"Bộ dữ liệu huấn luyện: {shown(config.DATASET_PATH)}")
     else:
-        line(None, f"Chưa có bộ dữ liệu huấn luyện ({shown(config.DATASET_PATH)}) - chỉ cần khi huấn luyện lại: "
-                   "python scripts/00_download_data.py rồi python scripts/01_build_dataset.py")
+        line(None, f"Chưa có bộ dữ liệu huấn luyện ({shown(config.DATASET_PATH)}) - chỉ cần khi huấn luyện lại. "
+                   f"{config.BUILD_DATASET_HINT}")
     from . import agent
 
     access = agent.credentials() if agent.has_credentials() else None
@@ -691,8 +732,7 @@ def _cmd_pipeline(args: argparse.Namespace) -> int:
     fast = bool(args.fast or args.quick)
     steps = [step for step in PIPELINE_STEPS if step in (args.steps or PIPELINE_STEPS)]   # luôn đúng thứ tự
     if not config.DATASET_PATH.is_file():
-        raise CliError(f"Chưa có bộ dữ liệu {config.DATASET_PATH}. Dựng trước bằng: python scripts/00_download_data.py "
-                       "rồi python scripts/01_build_dataset.py")
+        raise CliError(f"Chưa có bộ dữ liệu {config.DATASET_PATH}. {config.BUILD_DATASET_HINT}")
     if args.trials is not None:
         if args.trials < 1:
             raise CliError("--trials cần một số nguyên dương.")
@@ -781,7 +821,7 @@ def build_parser() -> argparse.ArgumentParser:
     area = sub.add_argument_group(
         "số đo môi trường của cả tệp",
         "Khai một lần cho nơi mọi người trong tệp sống; dòng nào có cột riêng trong tệp thì dùng số của dòng đó. "
-        "Bỏ trống thì mô hình dùng mức ở giữa của dữ liệu huấn luyện (các vùng đô thị Hoa Kỳ).")
+        "Bỏ trống thì mô hình dùng mức ở giữa của dữ liệu huấn luyện (các bang Hoa Kỳ).")
     for name in ENVIRONMENT_FEATURES:
         area.add_argument(f"--{name.replace('_', '-')}", dest=name, metavar="GT", help=_feature_help(name))
 
@@ -792,9 +832,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = add("trace", _cmd_trace, "Xem vết của trợ lý AI: giám sát (summary), tìm (list), gỡ lỗi một lượt (show)")
     sub.add_argument("action", nargs="?", choices=("summary", "list", "show"), default="summary")
     sub.add_argument("trace_id", nargs="?", metavar="MÃ", help="Mã vết (hoặc phần đầu của mã) cho lệnh show")
-    sub.add_argument("--days", type=int, default=7, help="Số ngày gần nhất (mặc định 7)")
+    sub.add_argument("--days", type=int, default=7, help=f"Số ngày gần nhất, 1-{_MAX_TRACE_DAYS} (mặc định 7)")
     sub.add_argument("--errors", action="store_true", help="list: chỉ các lượt hỏng, có công cụ bị từ chối hoặc chạm giới hạn")
-    sub.add_argument("--limit", type=int, default=50, help="list: số dòng mới nhất (mặc định 50)")
+    sub.add_argument("--limit", type=int, default=50, help="list: số dòng mới nhất, từ 1 trở lên (mặc định 50)")
     sub.add_argument("--dir", metavar="THƯ MỤC", help="Thư mục vết (mặc định instance/traces)")
     sub.add_argument("--as-json", action="store_true", help="In dạng JSON cho chương trình giám sát đọc")
 
