@@ -25,6 +25,7 @@ bằng `git log --date=short --pretty='%ad' | sort | uniq -c`.
 - Chưng cất vòng 2: cho học sâu chạy trên GPU của Mac, đo thầy FT-Transformer và MLP trước khi dạy trò.
 - Trợ lý AI: giới hạn công cụ (`ToolPolicy`), vết cho mỗi câu hỏi (`tracing.py`), lệnh `stroke-advisor trace`.
 - README viết lại theo Standard Readme; thêm `CHANGELOG.md` theo Keep a Changelog và nhật ký này.
+- Thêm giấy phép MIT (tệp `LICENSE`) và mục Giấy phép chi tiết trong README.
 
 **Kết quả.**
 

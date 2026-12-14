@@ -19,6 +19,8 @@ Các thay đổi sau bản 2.0.0, chưa gắn số phiên bản.
 - 2026-12-14: Thí nghiệm chưng cất mô hình (`scripts/07_distill.py`, `scripts/07b_distill_round2.py`) và sổ tay
   `docs/06_chung_cat_mo_hinh.md` có bảng "Quy tắc: không được làm".
 - 2026-12-14: Tài liệu `docs/07_quan_ly_tro_ly_ai.md`, tệp `CHANGELOG.md`, `docs/NHAT_KY.md`, `KET_QUA.md`.
+- 2026-12-14: Tệp `LICENSE` (giấy phép MIT) và mục Giấy phép chi tiết trong README: phạm vi áp dụng, điều kiện
+  dùng lại dữ liệu CDC và EPA, giấy phép của thư viện bên thứ ba.
 - 2026-12-14: Mô hình học sâu chạy được trên GPU của máy Mac chip Apple (MPS).
 - 2026-12-09: Bộ dữ liệu BRFSS toàn quốc (`scripts/01b_build_national.py`, `national.py`) và kịch bản học mô hình
   triển khai trên bộ này (`scripts/04b_train_national.py`).

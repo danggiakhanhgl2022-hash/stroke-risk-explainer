@@ -277,5 +277,68 @@ theo [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) và
 
 ## Giấy phép
 
-Kho mã chưa có tệp `LICENSE`. Khi chưa có giấy phép, mặc định mọi quyền được giữ lại: người khác xem được mã nhưng
-chưa được phép dùng lại, sửa hay phân phối. Dữ liệu CDC BRFSS và EPA AQS là dữ liệu công khai của chính phủ Hoa Kỳ.
+Mã nguồn, tài liệu và tệp mô hình đã huấn luyện của dự án phát hành theo [giấy phép MIT](LICENSE)
+(mã SPDX: `MIT`). Bản quyền © 2026 giakhanh22102004abcd-cmyk. Tệp `LICENSE` giữ nguyên văn bản tiếng Anh chuẩn; phần
+dưới đây chỉ giải thích, khi có khác biệt thì tệp `LICENSE` là bản có hiệu lực.
+
+### Bạn được làm gì, phải làm gì
+
+| | Nội dung |
+| --- | --- |
+| Được phép | Dùng cho mục đích cá nhân và thương mại; sao chép; sửa đổi; gộp vào phần mềm khác; phân phối lại; cấp phép lại; bán |
+| Điều kiện duy nhất | Mọi bản sao, hoặc phần đáng kể của phần mềm, phải kèm dòng bản quyền và nguyên văn giấy phép trong tệp `LICENSE` |
+| Không có | Bảo hành dưới bất kỳ hình thức nào; trách nhiệm của tác giả với thiệt hại phát sinh từ việc dùng phần mềm |
+
+Với dự án này, mục "không bảo hành" có nghĩa cụ thể: điểm nguy cơ và lời giải thích là kết quả sàng lọc để tham khảo.
+Tác giả không chịu trách nhiệm về quyết định y khoa, nhân sự hay bảo hiểm dựa trên chúng. Giấy phép MIT không phải
+chứng nhận thiết bị y tế, và dự án chưa qua thẩm định lâm sàng (xem [Trạng thái dự án](#trạng-thái-dự-án)).
+
+### Giấy phép áp dụng cho phần nào
+
+| Phần | Giấy phép |
+| --- | --- |
+| `src/`, `scripts/`, `tests/`, `docs/`, `reports/`, README và các tệp cấu hình | MIT |
+| `models/prediction_engine.joblib` (mô hình đã huấn luyện) | MIT |
+| `data/processed/*.parquet`, `*.csv` (dữ liệu dẫn xuất từ CDC và EPA) | Phần ghép và xử lý: MIT. Dữ liệu gốc theo điều kiện của CDC và EPA ở mục dưới |
+| Thư viện cài qua `requirements.txt` | Giấy phép riêng của từng thư viện; không nằm trong kho mã này |
+| Mô hình Claude gọi qua API (trợ lý AI, đọc ảnh bệnh án) | Điều khoản dịch vụ của Anthropic; cần khoá API của riêng bạn |
+
+### Dữ liệu gốc
+
+- **CDC BRFSS.** Theo [CDC, Use of Agency Materials](https://www.cdc.gov/other/agencymaterials.html), phần lớn tài
+  liệu của CDC thuộc phạm vi công cộng và được dùng lại tự do. Khi dùng lại phải ghi nguồn, không sửa nội dung thực
+  chất, và nói rõ việc dùng không hàm ý CDC chứng thực. Vì vậy: *Nguồn: CDC, Behavioral Risk Factor Surveillance
+  System. Dự án này không do CDC, HHS hay Chính phủ Hoa Kỳ thực hiện hoặc chứng thực. Dữ liệu gốc có sẵn miễn phí
+  tại [cdc.gov/brfss](https://www.cdc.gov/brfss/).*
+- **EPA AirData (AQS).** Theo [EPA Disclaimers](https://www.epa.gov/web-policies-and-procedures/epa-disclaimers), tài
+  liệu trên trang EPA được phân phối và dùng tự do cho mục đích phi thương mại, khoa học và giáo dục; việc dùng thương
+  mại có thể chịu luật bản quyền. Nếu bạn dùng dự án vào mục đích thương mại, hãy tự kiểm tra điều kiện của EPA cho
+  phần dữ liệu không khí. *Nguồn: US EPA, Air Quality System. Dự án này không do EPA thực hiện hoặc chứng thực.*
+
+### Thư viện bên thứ ba
+
+Giấy phép đọc từ siêu dữ liệu của gói đã cài (ngày 14/12/2026); phiên bản khác có thể khác. Tất cả đều là giấy phép
+cho phép dùng lại, tương thích với MIT.
+
+| Giấy phép | Thư viện |
+| --- | --- |
+| MIT | lightgbm, shap, imbalanced-learn, optuna, fastapi, openpyxl, pytest |
+| BSD (3 điều khoản hoặc tương đương) | pandas, numpy, scipy, scikit-learn, joblib, statsmodels, uvicorn, jinja2, httpx, lime |
+| Apache-2.0 | xgboost, catboost, pyarrow, anthropic, python-multipart |
+| MIT-CMU | Pillow |
+| Python Software Foundation | matplotlib |
+| Apache-2.0 kèm BSD, MIT và các giấy phép khác | torch |
+| Chưa đọc được (gói chưa cài trên máy kiểm tra) | anchor-exp, pyreadstat |
+
+Khi phân phối lại dự án kèm các thư viện này (ví dụ ảnh Docker), bạn phải giữ thông báo giấy phép của từng thư viện.
+
+### Khi dùng lại dự án
+
+1. Giữ tệp `LICENSE` và dòng bản quyền trong bản sao hoặc bản sửa của bạn.
+2. Ghi nguồn CDC và EPA như trên nếu bạn dùng lại dữ liệu hoặc mô hình học từ dữ liệu đó.
+3. Giữ câu "công cụ sàng lọc để tham khảo, không dùng để chẩn đoán" ở nơi người dùng cuối nhìn thấy. Đây là đề nghị
+   của tác giả vì an toàn của người dùng, không phải điều kiện của giấy phép MIT.
+
+Nguồn của mục này: [nguyên văn và tóm tắt quyền của giấy phép MIT](https://choosealicense.com/licenses/mit/),
+[SPDX: MIT](https://spdx.org/licenses/MIT.html),
+[GitHub Docs: Licensing a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).

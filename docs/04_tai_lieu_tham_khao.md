@@ -72,4 +72,5 @@ Mười hai bài đã đọc trước khi chạy thí nghiệm, kèm điều rú
 | [Google documentation guide - READMEs](https://google.github.io/styleguide/docguide/READMEs.html) | Nội dung tối thiểu: trạng thái, cách dùng, liên kết tài liệu. |
 | [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) và [Semantic Versioning](https://semver.org/) | Định dạng `CHANGELOG.md` và số phiên bản. |
 | [Mitchell và cs. (2019) - Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993), [Hugging Face - Model Cards](https://huggingface.co/docs/hub/model-cards) | Mục "Tóm tắt mô hình" của README. |
-
+| [Choose a License - MIT](https://choosealicense.com/licenses/mit/), [GitHub Docs - Licensing a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) | Nguyên văn giấy phép MIT, tên và vị trí tệp `LICENSE`. |
+| [CDC - Use of Agency Materials](https://www.cdc.gov/other/agencymaterials.html), [EPA Disclaimers](https://www.epa.gov/web-policies-and-procedures/epa-disclaimers) | Điều kiện dùng lại dữ liệu gốc, ghi trong mục Giấy phép của README. |
