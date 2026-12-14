@@ -33,16 +33,19 @@ bằng `git log --date=short --pretty='%ad' | sort | uniq -c`.
   Nhãn mềm rò rỉ cho mức tăng giả +0,0025.
 - Vòng 2, bước đo thầy: mô hình ghép 5 thầy (LightGBM, CatBoost, XGBoost, FT-Transformer, MLP) hơn mô hình triển
   khai +0,0006 AUC-PR (+0,0002 đến +0,0011), qua cổng thầy. FT-Transformer đứng riêng kém hơn (−0,0016).
+- Vòng 2, bước dạy trò: trò rộng gấp đôi học 50% nhãn mềm đạt +0,0009 (+0,0004 đến +0,0014), nhưng chỉ tìm thêm
+  1,4 ca trên 10.000 người mời (luật cần 10). Không trò nào qua luật; mô hình triển khai giữ nguyên.
 - Bộ kiểm thử: 351 bài, đạt hết (thêm 9 bài cho vết và giới hạn công cụ).
 
 **Không thành hoặc còn dở.**
 
-- Vòng 2, bước dạy trò: đang chạy khi viết mục này; kết quả sẽ ghi vào `docs/06` và `reports/tables/distill_round2.json`.
+- Chưng cất không cải thiện được mô hình ở mức có ý nghĩa thực tế: trần đo được khoảng +0,001 AUC-PR trên 19 đầu vào.
+- Chưa đẩy được lên GitHub trong ngày: tài khoản đang đăng nhập trên máy không có quyền ghi vào kho.
 - Trợ lý AI và đọc ảnh bệnh án chưa chạy với API thật.
 - Không đọc được bảng kiểm TRIPOD+AI (trang bài báo chặn truy cập), nên README không nhận là theo chuẩn đó.
 
 **Bằng chứng.** [docs/06](06_chung_cat_mo_hinh.md), [docs/07](07_quan_ly_tro_ly_ai.md),
-`reports/tables/distill_round1.json`, `tests/test_tracing.py`.
+`reports/tables/distill_round1.json`, `reports/tables/distill_round2.json`, `tests/test_tracing.py`.
 
 ## 2026-12-09
 

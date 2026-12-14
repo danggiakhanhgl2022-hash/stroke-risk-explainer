@@ -116,6 +116,7 @@ Ba cách gọi tương đương: `stroke-advisor ...` (đã kích hoạt `.venv`
 | Web (đợt khám, hồ sơ, phân tích, phòng khám) | Đã kiểm trong trình duyệt ngày 08/12/2026 trên Windows; chưa kiểm lại trên macOS |
 | Trợ lý AI với API thật | Chưa chạy lại sau khi thêm giới hạn công cụ và ghi vết; mới kiểm bằng máy chủ giả. Kiểm bằng `stroke-advisor chat --smoke` (có tính phí) |
 | Đọc ảnh bệnh án với API thật | **Chưa chạy.** Chưa đo độ chính xác trên bệnh án thật |
+| Chưng cất mô hình (2 vòng, 14/12/2026) | Đã chạy. Biến thể tốt nhất hơn mô hình đang dùng +0,0009 AUC-PR, tức 1,4 ca trên 10.000 người mời; không qua luật chọn (cần 10) nên **mô hình triển khai giữ nguyên**. Xem [docs/06](docs/06_chung_cat_mo_hinh.md) |
 | Kiểm định trên dữ liệu người Việt Nam | **Chưa có** |
 | Thẩm định lâm sàng | **Chưa có** |
 
@@ -192,7 +193,7 @@ phút trên mẫu con (số liệu của `--fast` không dùng để báo cáo).
 | | Sinh lại trang kết quả | `python -m stroke_advisor.showcase --tests 351` |
 
 Trước khi thử cải tiến mô hình, đọc [docs/05](docs/05_tong_ket_cac_lan_huan_luyen.md) (mục "Những gì không cần thử
-lại") và [docs/06](docs/06_chung_cat_mo_hinh.md) (mục "Quy tắc: không được làm").
+lại") và [docs/06](docs/06_chung_cat_mo_hinh.md) (mục "Quy tắc: không được làm", hiện có 17 quy tắc).
 
 ## Trợ lý AI
 

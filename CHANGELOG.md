@@ -17,7 +17,9 @@ Các thay đổi sau bản 2.0.0, chưa gắn số phiên bản.
 - 2026-12-14: Vết của trợ lý AI (`tracing.py`) và lệnh `stroke-advisor trace summary | list | show`. Mặc định vết
   không chứa dữ liệu sức khoẻ, tự xoá sau 30 ngày.
 - 2026-12-14: Thí nghiệm chưng cất mô hình (`scripts/07_distill.py`, `scripts/07b_distill_round2.py`) và sổ tay
-  `docs/06_chung_cat_mo_hinh.md` có bảng "Quy tắc: không được làm".
+  `docs/06_chung_cat_mo_hinh.md` có bảng "Quy tắc: không được làm" (17 quy tắc). Kết quả hai vòng: không biến thể
+  nào qua luật chọn (tốt nhất +0,0009 AUC-PR, 1,4 ca trên 10.000 người mời), mô hình triển khai không đổi.
+  Số liệu: `reports/tables/distill_round1.json`, `distill_round2.json`.
 - 2026-12-14: Tài liệu `docs/07_quan_ly_tro_ly_ai.md`, tệp `CHANGELOG.md`, `docs/NHAT_KY.md`, `KET_QUA.md`.
 - 2026-12-14: Tệp `LICENSE` (giấy phép MIT) và mục Giấy phép chi tiết trong README: phạm vi áp dụng, điều kiện
   dùng lại dữ liệu CDC và EPA, giấy phép của thư viện bên thứ ba.

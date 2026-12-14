@@ -4,7 +4,8 @@ Tài liệu này là sổ tay sống cho việc chưng cất mô hình (knowledg
 vào đây: làm gì, kết quả, học được gì, và sai ở đâu. Hai mục cuối là thứ phải đọc trước khi chạy vòng mới:
 **"Quy tắc: không được làm"** và **"Việc cho vòng sau"**.
 
-Kịch bản: `scripts/07_distill.py`. Kết quả dạng số: `reports/tables/distill_round1.json`. Dự đoán ngoài fold của
+Kịch bản: `scripts/07_distill.py` (vòng 1), `scripts/07b_distill_round2.py` (vòng 2). Kết quả dạng số:
+`reports/tables/distill_round1.json`, `reports/tables/distill_round2.json`. Dự đoán ngoài fold của
 mọi thầy và trò được lưu đệm ở `_tmp/distill/` (ngoài kho mã), chạy lại không mất phần đã xong.
 
 ## 1. Chưng cất là gì, và ở dự án này nó nhằm vào đâu
@@ -122,6 +123,50 @@ lấy mẫu lại theo bang. "Ca/10k" là số ca tìm thêm trên 10.000 ngư�
   chứng âm, đây sẽ là mô hình được chọn.
 - Hiệu chuẩn của mọi trò vẫn tốt (O/E 0,993 đến 1,005); chưng cất không làm hỏng con số.
 
+## 4b. Kết quả vòng 2 (14/12/2026): thầy khác họ và trò rộng hơn
+
+Kịch bản `scripts/07b_distill_round2.py`, luật viết trước ở đầu tệp. Cùng dữ liệu, cùng 5 fold theo bang, cùng cách
+chấm với vòng 1. Số liệu gốc: `reports/tables/distill_round2.json`. Thời gian chạy: 50 phút trên máy Mac (GPU của
+chip Apple cho FT-Transformer và MLP).
+
+**Bước A, đo thầy trước khi dạy (quy tắc 3).**
+
+| Thầy | AUC-PR | Chênh (khoảng tin cậy) | ROC-AUC | Ca/10k | O/E | Cổng thầy |
+|---|---|---|---|---|---|---|
+| **Mô hình triển khai (đối chứng)** | 0,1662 | | 0,8103 | | 0,992 | |
+| FT-Transformer | 0,1646 | −0,0016 (−0,0023 đến −0,0009) | 0,8089 | −5,2 | 1,037 | |
+| MLP | 0,1629 | −0,0033 (−0,0049 đến −0,0017) | 0,8082 | −2,9 | 1,014 | |
+| Ghép 2: LightGBM + FT-Transformer | 0,1667 | +0,0005 (+0,0001 đến +0,0009) | 0,8105 | −1,0 | 1,017 | qua |
+| Ghép 5: ba cây + FT-Transformer + MLP | 0,1668 | +0,0006 (+0,0002 đến +0,0011) | 0,8109 | +1,3 | 1,010 | qua, được chọn |
+
+**Bước B, dạy trò bằng nhãn lồng của thầy ghép 5.**
+
+| Trò | AUC-PR | Chênh (khoảng tin cậy) | ROC-AUC | Ca/10k | O/E | Theo luật |
+|---|---|---|---|---|---|---|
+| Tham số triển khai, 50% nhãn mềm | 0,1663 | +0,0001 (−0,0003 đến +0,0007) | 0,8105 | +0,9 | 0,993 | loại (điều kiện 1) |
+| Tham số triển khai, 80% nhãn mềm | 0,1662 | +0,0000 (−0,0006 đến +0,0007) | 0,8103 | +1,2 | 0,990 | loại (điều kiện 1) |
+| Rộng gấp đôi, nhãn 0/1 (đối chứng của trò rộng) | 0,1665 | +0,0004 (−0,0000 đến +0,0008) | 0,8104 | +0,8 | 0,994 | đối chứng |
+| **Rộng gấp đôi, 50% nhãn mềm** | **0,1670** | **+0,0009 (+0,0004 đến +0,0014)** | 0,8108 | +1,4 | 0,992 | loại (điều kiện 2) |
+
+**Kết luận theo luật:** không trò nào qua. Trò tốt nhất qua điều kiện 1 (khoảng tin cậy không chứa 0) và điều kiện 3
+(O/E), nhưng chỉ tìm thêm 1,4 ca trên 10.000 người mời, trong khi luật đòi ít nhất 10. Mô hình triển khai giữ
+nguyên, năm 2025 không bị đụng tới.
+
+**Học được.**
+
+- **Lần đầu có một thầy không gian lận hơn mô hình triển khai**, và nó đến từ sự khác họ chứ không từ một mô hình
+  giỏi hơn: FT-Transformer đứng riêng kém (−0,0016), MLP kém hơn nữa (−0,0033), nhưng ghép với cây thì hơn
+  (+0,0006). Sai lầm của mạng nơ-ron và của cây không trùng nhau nên trung bình lại thì bù cho nhau.
+- **Trò cùng sức chứa không nhận được gì** (+0,0001): 16 lá mỗi cây đã dùng hết cho nhãn 0/1, không còn chỗ chứa
+  thêm điều thầy biết.
+- **Trò rộng gấp đôi nhận được trọn phần hơn của thầy, còn nhỉnh hơn thầy** (0,1670 so với 0,1668). Tách ra bằng
+  đối chứng: riêng tham số rộng cho +0,0004, thêm nhãn mềm cho +0,0009, tức chưng cất đóng góp khoảng +0,0005. Đây
+  là bằng chứng chưng cất **có chạy** trên dữ liệu này khi có thầy hơn trò và trò đủ chỗ chứa.
+- **Cái được vẫn quá nhỏ để đổi mô hình:** +0,0009 AUC-PR là 1,4 ca trên 10.000 người mời. Khoảng tin cậy không
+  chứa 0 chỉ vì có 1,25 triệu hồ sơ. Điều kiện 2 của luật sinh ra đúng cho trường hợp này.
+- Trần của hướng này đã thấy: thầy hơn +0,0006, trò lấy được hết. Muốn trò hơn nữa thì cần thầy hơn nữa, mà mọi
+  thầy dùng cùng 19 đầu vào đều dừng quanh 0,167.
+
 ## 5. Quy tắc: không được làm
 
 Mỗi quy tắc có bằng chứng của nó. Thêm quy tắc mới khi một vòng sau phát hiện thêm cách làm sai; không xoá quy tắc
@@ -141,23 +186,27 @@ cũ, chỉ ghi thêm điều kiện nếu nó hết đúng.
 | 10 | Chạy vòng chưng cất mà không có đối chứng "kiểm tra khung" và đối chứng âm | Kiểm tra khung cho đúng +0,0000 nên mới tin được các chênh lệch cỡ 0,0005; đối chứng âm là thứ bắt được quy tắc 1 | Giữ ba dòng `harness_hard_labels`, `WRONG_insample_labels`, `WRONG_leaky_oof_labels` trong mọi vòng |
 | 11 | Đổi tham số, ràng buộc hay đầu vào của trò trong cùng lúc đổi nhãn học | Không tách được phần nào do chưng cất | Mỗi biến thể chỉ khác đối chứng đúng một thứ |
 | 12 | Chưng cất từ thầy dùng biến là hậu quả của đột quỵ (sức khỏe tự đánh giá, khó đi lại, thuốc) | Các biến này bị loại vì làm mô hình vô dụng khi sàng lọc người chưa bệnh (lần 6, tài liệu `05`); nhãn mềm sẽ kéo trò về phía dự đoán người đã bệnh | Biến đặc quyền chỉ được là biến đo trước khi bệnh xảy ra |
+| 13 | Loại một thầy vì đứng riêng nó kém hơn trò | FT-Transformer −0,0016, MLP −0,0033 khi đứng riêng, nhưng ghép với cây thì +0,0006 và là thầy đầu tiên qua cổng (vòng 2) | Đo cả mô hình ghép. Cái cần là thầy sai khác kiểu với trò, không cần từng thầy giỏi hơn trò |
+| 14 | Kết luận "chưng cất vô ích" khi mới thử trò cùng sức chứa với đối chứng | Trò 16 lá: +0,0001; trò 32 lá cùng nhãn mềm: +0,0009 (vòng 2) | Khi đã có thầy hơn trò, thử thêm trò rộng hơn, luôn kèm đối chứng "cùng tham số rộng, nhãn 0/1" (quy tắc 11) |
+| 15 | Tính toàn bộ mức tăng của trò rộng cho chưng cất | Riêng tham số rộng đã cho +0,0004 trong +0,0009 (vòng 2) | Báo phần của chưng cất là hiệu giữa trò rộng nhãn mềm và trò rộng nhãn 0/1 |
+| 16 | Đổi mô hình triển khai vì một biến thể "có ý nghĩa thống kê" | Trò tốt nhất vòng 2: +0,0009 (+0,0004 đến +0,0014) nhưng chỉ 1,4 ca trên 10.000 người mời, dưới mức 10 của luật | Giữ điều kiện về số ca tìm thêm; không nới mức này sau khi thấy kết quả (quy tắc 8) |
+| 17 | Dạy trò bằng thầy học sâu mà quên chi phí nhãn lồng | Nhãn lồng cần 10 lần học cho mỗi thầy; FT-Transformer mất khoảng 2 phút mỗi lần trên GPU của Mac, cả vòng 2 mất 50 phút | Chạy bước đo thầy trước (5 lần học); chỉ làm nhãn lồng khi thầy đã qua cổng |
 
 ## 6. Việc cho vòng sau
 
 Theo thứ tự đáng làm. Mỗi việc phải qua quy tắc 3 trước (đo thầy trước khi dạy).
 
-1. **Thầy khác họ: FT-Transformer.** Tài liệu `05` ghi ghép với FT-Transformer hơn +0,0007 trên bộ SMART, là thầy
-   không gian lận duy nhất từng hơn mô hình cây. Chưa làm ở vòng 1 vì `deep.pick_device` chỉ nhận `cuda`, trên máy
-   Mac sẽ chạy CPU: 15 lần học trên một triệu hồ sơ mất nhiều giờ. Cần thêm `mps` vào `pick_device`. Trần kỳ vọng
-   khoảng +0,0007, vẫn dưới mức 10 ca trên 10.000 người mời, nên đây là việc "biết cho chắc", không phải việc hứa
-   kết quả.
-2. **Trò rộng hơn.** Cho trò nhiều lá hoặc nhiều cây hơn khi học nhãn mềm (nhãn mềm ít nhiễu nên chịu được mô hình
-   lớn hơn). Phải có đối chứng "cùng tham số mới, nhãn 0/1" theo quy tắc 11.
+1. ~~Thầy khác họ: FT-Transformer.~~ **Đã làm ở vòng 2.** Thầy ghép 5 hơn +0,0006; xem mục 4b.
+2. ~~Trò rộng hơn.~~ **Đã làm ở vòng 2.** Trò rộng gấp đôi với nhãn mềm: +0,0009, không qua điều kiện số ca.
 3. **Tăng cường dữ liệu kiểu MUNGE/SPUNGE** (Fakoor và cs. 2020): sinh hồ sơ giả gần hồ sơ thật, thầy chấm, trò học
    thêm. Chỉ có nghĩa khi đã có thầy hơn trò; với thầy hiện tại thì không.
 4. **Chưng cất ở chỗ dữ liệu ít.** Chỗ lý thuyết nói chưng cất có lợi là khi nhãn nhiễu và dữ liệu nhỏ, ví dụ một
    doanh nghiệp có vài nghìn hồ sơ có nhãn của riêng họ: mô hình toàn quốc làm thầy, trò học trên dữ liệu nơi đó.
    Đây là hướng duy nhất có lý do để kỳ vọng lợi rõ, và cần dữ liệu có nhãn của nơi triển khai.
+
+5. **Không nên làm tiếp trên cùng 19 đầu vào:** thêm thầy cùng dữ liệu, trò rộng hơn nữa, hay tinh chỉnh tỉ lệ trộn.
+   Trần đã đo được là khoảng +0,001 AUC-PR, tức 1 đến 2 ca trên 10.000 người mời. Chỉ quay lại khi có đầu vào mới
+   hoặc dữ liệu có nhãn của nơi triển khai (việc 4).
 
 Điều kiện để mô hình tốt lên thật vẫn là các điều ở cuối tài liệu `05`: số đo thật thay cho tự khai, nhãn theo dõi
 theo thời gian. Chưng cất không thay được thông tin còn thiếu trong 19 đầu vào.
@@ -165,6 +214,7 @@ theo thời gian. Chưng cất không thay được thông tin còn thiếu tron
 ## 7. Cách chạy lại
 
     STROKE_ADVISOR_JOBS=7 python scripts/07_distill.py
+    STROKE_ADVISOR_JOBS=7 python scripts/07b_distill_round2.py   # vòng 2, cần chạy vòng 1 trước
 
-Mất khoảng 10 phút trên máy Mac 15 nhân; phần đã xong đọc lại từ `_tmp/distill/`. Xoá thư mục đó khi đổi dữ liệu,
+Vòng 1 mất khoảng 10 phút, vòng 2 khoảng 50 phút trên máy Mac 15 nhân; phần đã xong đọc lại từ `_tmp/distill/`. Xoá thư mục đó khi đổi dữ liệu,
 fold hoặc tham số của mô hình triển khai, vì bộ lưu đệm không tự nhận biết thay đổi.
