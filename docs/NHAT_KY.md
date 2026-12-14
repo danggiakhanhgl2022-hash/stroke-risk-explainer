@@ -40,7 +40,8 @@ bằng `git log --date=short --pretty='%ad' | sort | uniq -c`.
 **Không thành hoặc còn dở.**
 
 - Chưng cất không cải thiện được mô hình ở mức có ý nghĩa thực tế: trần đo được khoảng +0,001 AUC-PR trên 19 đầu vào.
-- Chưa đẩy được lên GitHub trong ngày: tài khoản đang đăng nhập trên máy không có quyền ghi vào kho.
+- Chưa đẩy được vào kho gốc `giakhanh22102004abcd-cmyk/stroke-risk-explainer` (tài khoản trên máy không có quyền
+  ghi). Mã của ngày này nằm ở bản fork `danggiakhanhgl2022-hash/stroke-risk-explainer`, nhánh `main`.
 - Trợ lý AI và đọc ảnh bệnh án chưa chạy với API thật.
 - Không đọc được bảng kiểm TRIPOD+AI (trang bài báo chặn truy cập), nên README không nhận là theo chuẩn đó.
 
